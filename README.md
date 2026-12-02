@@ -1,5 +1,8 @@
 # VNyan PhysBones & Jiggle Physics
 
+![VRChat PhysBones](docs/physbones.png)
+![Jiggle Physics](docs/jiggle-physics.png)
+
 [![Latest Release](https://img.shields.io/github/v/release/alienware377/VNyan-PhysBones-JigglePhysics?label=download&color=brightgreen)](https://github.com/alienware377/VNyan-PhysBones-JigglePhysics/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
