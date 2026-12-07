@@ -196,7 +196,7 @@ namespace PhysBones
                     bool bSel = editGroup == null && selectedChain == b;
                     if (bSel && selY < 0f) selY = y;
                     GameObject r = TreeRow(y, w, bSel);
-                    TreeButton(r.transform, b.name, TREE_INDENT + 12f, w - TREE_INDENT - 12f, TREE_ITEM, FontStyle.Normal,
+                    TreeButton(r.transform, ChainLabel(b), TREE_INDENT + 12f, w - TREE_INDENT - 12f, TREE_ITEM, FontStyle.Normal,
                         delegate { PickChain(cb); });
                     y += TREE_ROW_H;
                 }
@@ -218,7 +218,7 @@ namespace PhysBones
                     bool bSel = editGroup == null && selectedChain == b;
                     if (bSel) selY = y;
                     GameObject r = TreeRow(y, w, bSel);
-                    TreeButton(r.transform, b.name, 12f, w - 12f, TREE_ITEM, FontStyle.Normal, delegate { PickChain(cb); });
+                    TreeButton(r.transform, ChainLabel(b), 12f, w - 12f, TREE_ITEM, FontStyle.Normal, delegate { PickChain(cb); });
                     y += TREE_ROW_H;
                 }
             if (y == 0f)
@@ -328,7 +328,7 @@ namespace PhysBones
             if (editGroup != null)
                 label = "[group] " + editGroup.name + "   (" + MembersOf(editGroup).Count + ")";
             else if (selectedChain != null)
-                label = selectedChain.name;
+                label = ChainLabel(selectedChain);
             else
                 label = (config != null && config.chains != null && config.chains.Count > 0) ? "(pick a chain)" : "(no chains yet)";
             bool was = suppressCallbacks;

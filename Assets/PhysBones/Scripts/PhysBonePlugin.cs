@@ -147,7 +147,14 @@ namespace PhysBones
 
             for (int i = 0; i < runtimeColliders.Count; i++) runtimeColliders[i].BeginFrame();
             for (int i = 0; i < chains.Count; i++)
+            {
                 chains[i].Solve(dt);
+                if (chains[i].Runaway && !chains[i].RunawayReported)
+                {
+                    chains[i].RunawayReported = true;
+                    SetStatus("motion on chain '" + chains[i].name + "' was held back (too fast). Calm down resets it");
+                }
+            }
         }
 
         // ----- UI -----
@@ -225,6 +232,13 @@ namespace PhysBones
                 showCollidersText = scBtn.GetComponentInChildren<Text>();
             }
 
+            // The prefab's own words for the native-physics boxes are hard to follow.
+            SetToggleLabel(disableNativeToggle, "Turn off my model's own physics (use only these chains)");
+            SetToggleLabel(scopeNativeToggle, "    \u2514 only where I made chains");
+
+            // Before the sections below, so they are placed under it.
+            try { SetupStartHere(); }
+            catch (Exception e) { Debug.LogWarning("[PhysBones] start-here strip failed: " + e); }
             RefreshChainList();
             try { SetupGroupsUI(); }
             catch (Exception e) { Debug.LogWarning("[PhysBones] copy/paste + groups section failed: " + e); }
@@ -236,6 +250,13 @@ namespace PhysBones
 
             // Hidden until the plugin button is clicked.
             window.SetActive(false);
+        }
+
+        static void SetToggleLabel(Toggle t, string text)
+        {
+            if (t == null) return;
+            Text lt = t.GetComponentInChildren<Text>(true);
+            if (lt != null) lt.text = text;
         }
 
         // The shared X at the top-right closes the window (PluginChrome.cs). The baked bottom
@@ -776,6 +797,8 @@ namespace PhysBones
             if (close != null) close.onClick.AddListener(CloseBoneBrowser);
             try { SetupBoneCloseX(brt, close); }
             catch (Exception e) { Debug.LogWarning("[PhysBones] bone browser close button failed: " + e); }
+            try { SetupBodyPickUI(brt); }
+            catch (Exception e) { Debug.LogWarning("[PhysBones] bone browser body-bone box failed: " + e); }
 
             boneWindow.SetActive(false);
         }
@@ -919,9 +942,27 @@ namespace PhysBones
             if (bone == null || config == null) return;
             if (config.chains == null) config.chains = new List<ChainConfig>();
 
+            // A chain on a body bone (Hips, Chest, arms, legs, head...), or on a bone that holds
+            // one, resets and moves the whole body below it: refused unless the box under the list
+            // is ticked.
+            bool holdsOnly;
+            string body = BoneUtil.BodyBoneName(bone, boundAnimator, out holdsOnly);
+            if (body != null && !allowBodyPick)
+            {
+                SetBoneStatus(BodyRefusal(bone.name, body, holdsOnly));
+                SetStatus("not added: " + bone.name + " is a body bone and would move the whole model");
+                Debug.LogWarning("[PhysBones] refused body bone '" + bone.name + "' (" + body + (holdsOnly ? ", holds it" : "") + ")");
+                return;
+            }
+
             ChainConfig ch = new ChainConfig();
             ch.name = UniqueChainName(bone.name);
             ch.rootBone = bone.name;
+            if (body != null)
+            {
+                ch.allowBodyBone = true;
+                Debug.LogWarning("[PhysBones] body bone '" + bone.name + "' (" + body + ") added on purpose");
+            }
             config.chains.Add(ch);
 
             RebindAll();
@@ -1019,8 +1060,12 @@ namespace PhysBones
             chainRoots.Clear();
             runtimeColliders.Clear();
             colliderMap.Clear();
+            bodyWarn.Clear();
+            missingChains.Clear();
+            starterChains.Clear();
+            nativeOverlap = 0;
 
-            if (boundAvatar == null || config == null) return;
+            if (boundAvatar == null || config == null) { RefreshTopWarn(); return; }
 
             Vector3 gravityDir = BoneUtil.ToVector3(config.settings.gravityDir, Vector3.down);
             if (gravityDir.sqrMagnitude < 1e-8f) gravityDir = Vector3.down;
@@ -1056,7 +1101,34 @@ namespace PhysBones
                     {
                         Debug.LogWarning(string.Format(
                             "[PhysBones] chain '{0}': rootBone '{1}' not found", ch.name, ch.rootBone));
+                        missingChains.Add(ch.name);
+                        if (IsStarterChain(ch)) starterChains.Add(ch.name);
                         continue;
+                    }
+
+                    if (IsStarterChain(ch))
+                    {
+                        starterChains.Add(ch.name);
+                        Debug.LogWarning("[PhysBones] chain '" + ch.name + "' is an example the installer copied in (found on this model and running)");
+                    }
+
+                    // A chain on a body bone moves everything below it. Added on purpose it runs;
+                    // switched off it is skipped; in an older file (neither) it runs, with a warning.
+                    bool holdsOnly;
+                    string body = BoneUtil.BodyBoneName(rootT, boundAnimator, out holdsOnly);
+                    if (body != null)
+                    {
+                        if (ch.allowBodyBone.HasValue && !ch.allowBodyBone.Value)
+                        {
+                            Debug.LogWarning("[PhysBones] chain '" + ch.name + "' starts on a body bone (" + body + ") and is switched off");
+                            continue;
+                        }
+                        if (ch.allowBodyBone != true)
+                        {
+                            bodyWarn.Add(ch.name);
+                            Debug.LogWarning("[PhysBones] WARNING chain '" + ch.name + "' starts on a body bone (" + body
+                                + "): it can freeze or shake your whole model. Remove it, or press Calm down");
+                        }
                     }
 
                     HashSet<string> ignore = new HashSet<string>();
@@ -1102,6 +1174,8 @@ namespace PhysBones
             HashSet<Transform> moved = new HashSet<Transform>();
             for (int i = 0; i < chains.Count; i++) chains[i].AddMovedBones(moved);
             PhysBoneCollider.MarkCacheable(runtimeColliders, moved);
+
+            RefreshTopWarn();
         }
 
         // ----- native (VRM SpringBone / MagicaCloth / SPCR / DynamicBone) override -----
@@ -1125,7 +1199,8 @@ namespace PhysBones
 
             string[] tokens = GetNativeTokens();
             Behaviour[] comps = boundAvatar.GetComponentsInChildren<Behaviour>(true);
-            int found = 0, off = 0, skippedScope = 0;
+            int found = 0, off = 0, skippedScope = 0, overlap = 0;
+            Dictionary<string, int> kinds = new Dictionary<string, int>();
             for (int i = 0; i < comps.Length; i++)
             {
                 Behaviour c = comps[i];
@@ -1133,6 +1208,14 @@ namespace PhysBones
                 if (!MatchesToken(c.GetType().Name, tokens)) continue;
 
                 found++;
+                int kn;
+                kinds.TryGetValue(c.GetType().Name, out kn);
+                kinds[c.GetType().Name] = kn + 1;
+
+                // Left running next to our chains: do they move the same bones?
+                if (!want && c.enabled && chainRoots.Count > 0 && config != null && config.settings != null
+                    && config.settings.enabled && ComponentDrivesOurChains(c, true)) overlap++;
+
                 if (!want || !c.enabled) continue;
 
                 if (scoped && !ComponentDrivesOurChains(c))
@@ -1149,6 +1232,15 @@ namespace PhysBones
             }
 
             nativeDisabled = want && off > 0;
+            nativeOverlap = overlap;
+            if (found > 0)
+            {
+                string list = "";
+                foreach (KeyValuePair<string, int> kv in kinds) list += (list.Length > 0 ? ", " : "") + kv.Key + " x" + kv.Value;
+                Debug.Log("[PhysBones] this model has its own physics: " + list
+                    + (overlap > 0 ? " (" + overlap + " move bones under your chains)" : ""));
+            }
+            else Debug.Log("[PhysBones] this model has no physics of its own that this plugin knows");
             if (want)
                 Debug.Log(string.Format(
                     "[PhysBones] native physics override ON ({0}): {1} matched, {2} disabled, {3} left (out of scope)",
@@ -1156,13 +1248,17 @@ namespace PhysBones
             else if (found > 0)
                 Debug.Log(string.Format(
                     "[PhysBones] native physics override OFF: {0} native physics component(s) left running", found));
+
+            RefreshTopWarn();
         }
 
         // Scoped mode: does this native physics component drive any bone under one of our chains?
         // We reflect over the component's referenced Transforms and test them against the chain
         // root subtrees. If none can be found, we leave the component running (and warn), so we
         // never kill physics we couldn't positively attribute.
-        bool ComponentDrivesOurChains(Behaviour c)
+        bool ComponentDrivesOurChains(Behaviour c) { return ComponentDrivesOurChains(c, false); }
+
+        bool ComponentDrivesOurChains(Behaviour c, bool quiet)
         {
             List<Transform> refs = new List<Transform>();
             try { CollectReferencedTransforms(c, refs); }
@@ -1170,6 +1266,7 @@ namespace PhysBones
 
             if (refs.Count == 0)
             {
+                if (quiet) return false;
                 Debug.LogWarning("[PhysBones] scoped: could not determine bones for "
                     + c.GetType().FullName + " on '" + c.gameObject.name + "', leaving it running");
                 return false;
@@ -1403,16 +1500,8 @@ namespace PhysBones
                 head.radius = 0.11f;
                 example.colliders.Add(head);
 
-                ChainConfig hair = new ChainConfig();
-                hair.name = "hair";
-                hair.rootBone = "Hair";
-                hair.pull = 0.2f;
-                hair.spring = 0.2f;
-                hair.stiffness = 0.2f;
-                hair.gravity = 0.2f;
-                hair.radius = 0.02f;
-                hair.colliders.Add("head");
-                example.chains.Add(hair);
+                // No sample chains: bone names differ per model, so an example would only be a
+                // chain nobody made that does nothing (or fights the model's own physics).
 
                 File.WriteAllText(path, JsonConvert.SerializeObject(example, Formatting.Indented));
             }

@@ -34,6 +34,10 @@ namespace PhysBones
         Vector3 prevRootPos;
         bool bound;
 
+        // Runaway motion the safety checks had to catch (reported once by the plugin).
+        public bool Runaway;
+        public bool RunawayReported;
+
         public bool IsBound { get { return bound; } }
         public int JointCount { get { return joints.Count; } }
 
@@ -92,6 +96,22 @@ namespace PhysBones
 
             for (int i = 0; i < kids.Count; i++)
                 BuildJoints(kids[i], ignoreLower);
+        }
+
+        // Every bone back to its rest pose and every tip at rest, with no speed left.
+        public void Calm()
+        {
+            if (!bound) return;
+            for (int i = 0; i < allBones.Count; i++) allBones[i].localRotation = bindLocalRot[i];
+            for (int i = 0; i < joints.Count; i++)
+            {
+                Joint j = joints[i];
+                j.tip = j.t.TransformPoint(j.childLocalPos);
+                j.prevTip = j.tip;
+            }
+            if (root != null) prevRootPos = root.position;
+            Runaway = false;
+            RunawayReported = false;
         }
 
         public void Solve(float dt)
@@ -170,6 +190,15 @@ namespace PhysBones
                 // per substep. Anything above that is an artifact (teleport remnant, constraint
                 // fight), and uncapped it feeds back through the length constraint as whip.
                 Vector3 tip = j.tip, prevTip = j.prevTip;
+                if (!BoneUtil.IsFinite(tip) || !BoneUtil.IsFinite(prevTip))
+                {
+                    // A tip that is not a number goes back to rest.
+                    tip = restTip;
+                    prevTip = restTip;
+                    j.tip = restTip;
+                    j.prevTip = restTip;
+                    Runaway = true;
+                }
                 float keep = (float)(1f - damping);
                 float vx = (float)((float)(tip.x - prevTip.x) * keep);
                 float vy = (float)((float)(tip.y - prevTip.y) * keep);
@@ -177,6 +206,7 @@ namespace PhysBones
                 float maxVel = boneLen * 2f;
                 if ((float)(vx * vx + vy * vy + vz * vz) > maxVel * maxVel)
                 {
+                    Runaway = true;
                     float vm = (float)System.Math.Sqrt(vx * vx + vy * vy + vz * vz);
                     if (vm > 1E-05f) { vx = (float)(vx / vm); vy = (float)(vy / vm); vz = (float)(vz / vm); }
                     else { vx = 0f; vy = 0f; vz = 0f; }
@@ -268,6 +298,8 @@ namespace PhysBones
                         colliders[ci].Resolve(ref next, boneRadius);
                 }
 
+                if (!BoneUtil.IsFinite(next)) { next = restTip; Runaway = true; }
+
                 j.prevTip = j.tip;
                 j.tip = next;
 
@@ -280,7 +312,11 @@ namespace PhysBones
                 // Aim the bone so its rest child-direction points at the solved tip.
                 float wx = (float)(next.x - parentPos.x), wy = (float)(next.y - parentPos.y), wz = (float)(next.z - parentPos.z);
                 if ((float)(rx * rx + ry * ry + rz * rz) > 1e-12f && (float)(wx * wx + wy * wy + wz * wz) > 1e-12f)
-                    j.t.rotation = Quaternion.FromToRotation(new Vector3(rx, ry, rz), new Vector3(wx, wy, wz)) * jointRot;
+                {
+                    Quaternion aim = Quaternion.FromToRotation(new Vector3(rx, ry, rz), new Vector3(wx, wy, wz)) * jointRot;
+                    if (BoneUtil.IsFinite(aim)) j.t.rotation = aim;
+                    else { j.tip = restTip; j.prevTip = restTip; Runaway = true; }
+                }
             }
         }
     }

@@ -62,6 +62,12 @@ namespace PhysBones
         public float maxAngle = 45f;         // degrees, used when limitType == "angle"
         public float radius = 0f;            // bone collision radius (meters)
         public float maxStretch = 0f;        // 0..1 allowed stretch beyond rest length (0 = rigid)
+
+        // A chain that starts at a body bone (Hips, Spine, Chest, arms, legs, head...) or above one
+        // moves the whole model. true = added on purpose and allowed; false = switched off;
+        // missing (older files) = still runs, with a warning in the window.
+        [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
+        public bool? allowBodyBone;
     }
 
     [Serializable]
