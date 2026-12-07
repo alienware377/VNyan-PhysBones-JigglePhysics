@@ -247,7 +247,8 @@ namespace JigglePhysics
             else if (missingBones.Count > 0)
             {
                 text = (missingBones.Count == 1 ? "'" + missingBones[0] + "' does nothing" : missingBones.Count + " of your bones do nothing (" + NameList(missingBones) + ")")
-                    + ": that bone is not on this model.";
+                    + ": that bone is not on this model."
+                    + (AllStarter(missingBones) ? " They are examples the installer copied in, not made by you." : "");
                 btn = missingBones.Count == 1 ? "Remove it" : "Remove them";
                 act = RemoveMissing;
             }
@@ -256,6 +257,17 @@ namespace JigglePhysics
             warnAct = act;
             if (shWarnBtnText != null) shWarnBtnText.text = btn;
             RelayoutTop();
+        }
+
+        // The two sample bones the installer copied into jigglephysics.json (name and bone).
+        bool AllStarter(List<string> names)
+        {
+            for (int i = 0; i < names.Count; i++)
+            {
+                JiggleBoneConfig b = BoneByName(names[i]);
+                if (b == null || !((b.name == "left" && b.bone == "Bust_L") || (b.name == "right" && b.bone == "Bust_R"))) return false;
+            }
+            return names.Count > 0;
         }
 
         static string NameList(List<string> names)

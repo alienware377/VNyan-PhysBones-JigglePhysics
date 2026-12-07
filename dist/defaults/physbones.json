@@ -29,46 +29,5 @@
       "axis": [0, 1, 0]
     }
   ],
-  "chains": [
-    {
-      "name": "hair_back",
-      "rootBone": "Hair_Back_01",
-      "ignore": ["Hair_Accessory"],
-      "pull": 0.18,
-      "spring": 0.25,
-      "stiffness": 0.15,
-      "gravity": 0.25,
-      "gravityFalloff": 0.0,
-      "immobile": 0.1,
-      "limitType": "angle",
-      "maxAngle": 60,
-      "radius": 0.02,
-      "colliders": ["head", "chest"]
-    },
-    {
-      "name": "tail",
-      "rootBone": "Tail_01",
-      "pull": 0.12,
-      "spring": 0.35,
-      "stiffness": 0.1,
-      "gravity": 0.4,
-      "immobile": 0.0,
-      "limitType": "none",
-      "radius": 0.03,
-      "colliders": []
-    },
-    {
-      "name": "skirt",
-      "rootBone": "Skirt_Root",
-      "pull": 0.3,
-      "spring": 0.15,
-      "stiffness": 0.25,
-      "gravity": 0.3,
-      "immobile": 0.2,
-      "limitType": "angle",
-      "maxAngle": 45,
-      "radius": 0.015,
-      "colliders": ["chest", "floor"]
-    }
-  ]
+  "chains": []
 }
