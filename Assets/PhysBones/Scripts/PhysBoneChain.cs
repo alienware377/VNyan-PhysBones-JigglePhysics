@@ -34,9 +34,25 @@ namespace PhysBones
         Vector3 prevRootPos;
         bool bound;
 
-        // Runaway motion the safety checks had to catch (reported once by the plugin).
+        // Runaway motion the safety checks caught this frame (the plugin reads and clears it).
         public bool Runaway;
+        public bool RunawayLogged;
         public bool RunawayReported;
+        float bindTime = -100f, winStart;
+        int winCount;
+
+        // True when the limits keep catching this chain: not in the first 2 seconds after it was
+        // bound (an avatar load moves the whole model), then only when it happens in at least 10
+        // frames within one second. Call once per frame, after Solve.
+        public bool RunawayPersistent(float now)
+        {
+            if (!Runaway) return false;
+            Runaway = false;
+            if (now - bindTime < 2f) return false;
+            if (now - winStart > 1f) { winStart = now; winCount = 0; }
+            winCount++;
+            return winCount >= 10;
+        }
 
         public bool IsBound { get { return bound; } }
         public int JointCount { get { return joints.Count; } }
@@ -66,6 +82,7 @@ namespace PhysBones
             BuildJoints(root, ignoreLower);
 
             prevRootPos = root.position;
+            bindTime = Time.unscaledTime;
             bound = joints.Count > 0;
             return bound;
         }
@@ -111,7 +128,10 @@ namespace PhysBones
             }
             if (root != null) prevRootPos = root.position;
             Runaway = false;
+            RunawayLogged = false;
             RunawayReported = false;
+            winCount = 0;
+            bindTime = Time.unscaledTime;
         }
 
         public void Solve(float dt)

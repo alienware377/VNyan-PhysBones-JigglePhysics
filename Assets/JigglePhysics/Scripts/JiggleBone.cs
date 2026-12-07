@@ -44,9 +44,25 @@ namespace JigglePhysics
         // kept tiny, because scaling it would scale the whole body below it.
         public bool BodyBone;
 
-        // Runaway motion the safety limits had to catch (reported once, cleared by Restore).
+        // Runaway motion the safety limits caught this frame (the plugin reads and clears it).
         public bool Runaway;
+        public bool RunawayLogged;
         public bool RunawayReported;
+        float bindTime = -100f, winStart;
+        int winCount;
+
+        // True when the limits keep catching this bone: not in the first 2 seconds after it was
+        // bound (an avatar load moves the whole model), then only when it happens in at least 10
+        // frames within one second. Call once per frame, after Solve.
+        public bool RunawayPersistent(float now)
+        {
+            if (!Runaway) return false;
+            Runaway = false;
+            if (now - bindTime < 2f) return false;
+            if (now - winStart > 1f) { winStart = now; winCount = 0; }
+            winCount++;
+            return winCount >= 10;
+        }
 
         public bool IsBound { get { return bound; } }
         public Vector3 Tip { get { return tip; } }
@@ -81,6 +97,7 @@ namespace JigglePhysics
             tip = t.TransformPoint(tipLocal);
             prevTip = tip;
             curMult = Vector3.one;
+            bindTime = Time.unscaledTime;
             bound = true;
             return true;
         }
@@ -96,7 +113,10 @@ namespace JigglePhysics
             prevTip = tip;
             aimSet = false;
             Runaway = false;
+            RunawayLogged = false;
             RunawayReported = false;
+            winCount = 0;
+            bindTime = Time.unscaledTime;
         }
 
         public void Solve(float dt, int substeps, Vector3 gravityDir)

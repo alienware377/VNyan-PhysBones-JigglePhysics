@@ -149,10 +149,17 @@ namespace PhysBones
             for (int i = 0; i < chains.Count; i++)
             {
                 chains[i].Solve(dt);
-                if (chains[i].Runaway && !chains[i].RunawayReported)
+                if (chains[i].Runaway && !chains[i].RunawayLogged)
+                {
+                    chains[i].RunawayLogged = true;
+                    Debug.Log("[PhysBones] fast motion on chain '" + chains[i].name + "' was limited");
+                }
+                // The status line only speaks up when it keeps happening, never for a one-off
+                // jump such as the avatar loading.
+                if (chains[i].RunawayPersistent(Time.unscaledTime) && !chains[i].RunawayReported)
                 {
                     chains[i].RunawayReported = true;
-                    SetStatus("motion on chain '" + chains[i].name + "' was held back (too fast). Calm down resets it");
+                    SetStatus("motion on chain '" + chains[i].name + "' keeps getting held back (too fast). Calm down resets it");
                 }
             }
         }
@@ -1062,6 +1069,7 @@ namespace PhysBones
             colliderMap.Clear();
             bodyWarn.Clear();
             missingChains.Clear();
+            starterMissing.Clear();
             starterChains.Clear();
             nativeOverlap = 0;
 
@@ -1102,7 +1110,7 @@ namespace PhysBones
                         Debug.LogWarning(string.Format(
                             "[PhysBones] chain '{0}': rootBone '{1}' not found", ch.name, ch.rootBone));
                         missingChains.Add(ch.name);
-                        if (IsStarterChain(ch)) starterChains.Add(ch.name);
+                        if (IsStarterChain(ch)) { starterChains.Add(ch.name); starterMissing.Add(ch.name); }
                         continue;
                     }
 

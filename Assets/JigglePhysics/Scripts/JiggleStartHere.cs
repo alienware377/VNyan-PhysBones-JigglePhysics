@@ -36,7 +36,8 @@ namespace JigglePhysics
         // Bones of this config that sit on a body bone and were not added on purpose, and bones
         // the model does not have. Filled by RebindAll.
         readonly List<string> bodyWarn = new List<string>();
-        readonly List<string> missingBones = new List<string>();
+        readonly List<string> missingBones = new List<string>();      // not on this model (maybe another model's)
+        readonly List<string> starterMissing = new List<string>();    // the installer's two examples among them
 
         // The box in the bone browser. Not remembered: every session starts with body bones refused.
         bool allowBodyPick;
@@ -236,6 +237,7 @@ namespace JigglePhysics
             string text = "";
             string btn = "";
             Action act = null;
+            bool quiet = false;
 
             if (bodyWarn.Count > 0)
             {
@@ -244,30 +246,31 @@ namespace JigglePhysics
                 btn = bodyWarn.Count == 1 ? "Remove it" : "Remove them";
                 act = RemoveBodyWarned;
             }
+            else if (starterMissing.Count > 0)
+            {
+                text = (starterMissing.Count == 1 ? "This example bone came" : "These " + starterMissing.Count + " example bones came")
+                    + " with the installer and do nothing on your model (" + NameList(starterMissing) + ").";
+                btn = "Remove them";
+                act = RemoveStarterMissing;
+            }
             else if (missingBones.Count > 0)
             {
-                text = (missingBones.Count == 1 ? "'" + missingBones[0] + "' does nothing" : missingBones.Count + " of your bones do nothing (" + NameList(missingBones) + ")")
-                    + ": that bone is not on this model."
-                    + (AllStarter(missingBones) ? " They are examples the installer copied in, not made by you." : "");
-                btn = missingBones.Count == 1 ? "Remove it" : "Remove them";
-                act = RemoveMissing;
+                text = missingBones.Count + (missingBones.Count == 1 ? " jiggle bone is" : " jiggle bones are")
+                    + " for bones this model does not have (maybe another model). They are skipped.";
+                quiet = true;
             }
 
             warnText = text;
             warnAct = act;
+            if (shWarn != null) shWarn.color = quiet ? new Color(0.72f, 0.74f, 0.8f, 1f) : new Color(1f, 0.66f, 0.42f, 1f);
             if (shWarnBtnText != null) shWarnBtnText.text = btn;
             RelayoutTop();
         }
 
-        // The two sample bones the installer copied into jigglephysics.json (name and bone).
-        bool AllStarter(List<string> names)
+        // The two sample bones older installs copied into jigglephysics.json.
+        static bool IsStarterBone(JiggleBoneConfig b)
         {
-            for (int i = 0; i < names.Count; i++)
-            {
-                JiggleBoneConfig b = BoneByName(names[i]);
-                if (b == null || !((b.name == "left" && b.bone == "Bust_L") || (b.name == "right" && b.bone == "Bust_R"))) return false;
-            }
-            return names.Count > 0;
+            return b != null && ((b.name == "left" && b.bone == "Bust_L") || (b.name == "right" && b.bone == "Bust_R"));
         }
 
         static string NameList(List<string> names)
@@ -281,7 +284,7 @@ namespace JigglePhysics
         void OnWarnClicked() { if (warnAct != null) warnAct(); }
 
         void RemoveBodyWarned() { RemoveBonesNamed(new List<string>(bodyWarn), "body bone(s)"); }
-        void RemoveMissing() { RemoveBonesNamed(new List<string>(missingBones), "bone(s) this model does not have"); }
+        void RemoveStarterMissing() { RemoveBonesNamed(new List<string>(starterMissing), "example bone(s) from the installer"); }
 
         void RemoveBonesNamed(List<string> names, string what)
         {

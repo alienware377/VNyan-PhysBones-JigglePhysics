@@ -137,10 +137,17 @@ namespace JigglePhysics
             {
                 bones[i].SetDeformLimits(minS, maxS, spd);
                 bones[i].Solve(dt, substeps, gravityDir);
-                if (bones[i].Runaway && !bones[i].RunawayReported)
+                if (bones[i].Runaway && !bones[i].RunawayLogged)
+                {
+                    bones[i].RunawayLogged = true;
+                    Debug.Log("[Jiggle] fast motion on '" + bones[i].Name + "' was limited");
+                }
+                // The status line only speaks up when it keeps happening, never for a one-off
+                // jump such as the avatar loading.
+                if (bones[i].RunawayPersistent(Time.unscaledTime) && !bones[i].RunawayReported)
                 {
                     bones[i].RunawayReported = true;
-                    SetStatus("motion on '" + bones[i].Name + "' was held back (too fast). Calm down resets it");
+                    SetStatus("motion on '" + bones[i].Name + "' keeps getting held back (too fast). Calm down resets it");
                 }
             }
         }
@@ -1007,6 +1014,7 @@ namespace JigglePhysics
             colliderMap.Clear();
             bodyWarn.Clear();
             missingBones.Clear();
+            starterMissing.Clear();
 
             if (boundAvatar == null || config == null) { RefreshTopWarn(); return; }
 
@@ -1032,6 +1040,7 @@ namespace JigglePhysics
                         Debug.LogWarning(string.Format(
                             "[Jiggle] bone '{0}': transform '{1}' not found", bc.name, bc.bone));
                         missingBones.Add(bc.name);
+                        if (IsStarterBone(bc)) starterMissing.Add(bc.name);
                         continue;
                     }
 

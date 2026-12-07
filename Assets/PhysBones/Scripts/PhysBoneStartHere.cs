@@ -37,8 +37,10 @@ namespace PhysBones
         // and chains whose bone the model does not have. Filled by RebindAll.
         readonly List<string> bodyWarn = new List<string>();
         readonly List<string> missingChains = new List<string>();
-        // Chains that are the examples the installer used to copy in (named by chain and bone).
+        // The installer's old example chains (named by chain, bone and first value): all of them,
+        // and the ones whose bone this model does not have.
         readonly List<string> starterChains = new List<string>();
+        readonly List<string> starterMissing = new List<string>();
 
         // Native physics on the model that moves bones under our chains while it is left running.
         int nativeOverlap;
@@ -241,6 +243,7 @@ namespace PhysBones
             string text = "";
             string btn = "";
             Action act = null;
+            bool quiet = false;
 
             if (bodyWarn.Count > 0)
             {
@@ -255,43 +258,40 @@ namespace PhysBones
                 btn = "Turn it off";
                 act = TurnOffNativePhysics;
             }
+            else if (starterMissing.Count > 0)
+            {
+                text = (starterMissing.Count == 1 ? "This example chain came" : "These " + starterMissing.Count + " example chains came")
+                    + " with the installer and do nothing on your model (" + NameList(starterMissing) + ").";
+                btn = "Remove them";
+                act = RemoveStarterMissing;
+            }
             else if (missingChains.Count > 0)
             {
-                text = (missingChains.Count == 1 ? "Chain '" + missingChains[0] + "' does nothing" : missingChains.Count + " chains do nothing (" + NameList(missingChains) + ")")
-                    + ": their bone is not on this model."
-                    + (AllStarter(missingChains) ? " They are examples the installer copied in, not made by you." : "");
-                btn = missingChains.Count == 1 ? "Remove it" : "Remove them";
-                act = RemoveMissing;
+                text = missingChains.Count + (missingChains.Count == 1 ? " chain is" : " chains are")
+                    + " for bones this model does not have (maybe another model). They are skipped.";
+                quiet = true;
             }
             else if (starterChains.Count > 0)
             {
                 text = "Chain '" + starterChains[0] + "' is an example the installer copied in, not made by you. Remove it if you do not want it.";
+                quiet = true;
             }
 
             warnText = text;
             warnAct = act;
+            if (shWarn != null) shWarn.color = quiet ? new Color(0.72f, 0.74f, 0.8f, 1f) : new Color(1f, 0.66f, 0.42f, 1f);
             if (shWarnBtnText != null) shWarnBtnText.text = btn;
             RelayoutTop();
         }
 
-        // The sample chains older installs copied into physbones.json (chain name and root bone).
+        // The three example chains older installs copied into physbones.json, matched on chain name,
+        // root bone and first value, so a chain the user made or tuned is never taken for one.
         static bool IsStarterChain(ChainConfig c)
         {
             if (c == null || c.name == null || c.rootBone == null) return false;
-            return (c.name == "hair_back" && c.rootBone == "Hair_Back_01")
-                || (c.name == "tail" && c.rootBone == "Tail_01")
-                || (c.name == "skirt" && c.rootBone == "Skirt_Root")
-                || (c.name == "hair" && c.rootBone == "Hair");
-        }
-
-        bool AllStarter(List<string> names)
-        {
-            for (int i = 0; i < names.Count; i++)
-            {
-                ChainConfig c = ChainByName(names[i]);
-                if (!IsStarterChain(c)) return false;
-            }
-            return names.Count > 0;
+            return (c.name == "hair_back" && c.rootBone == "Hair_Back_01" && Mathf.Approximately(c.pull, 0.18f))
+                || (c.name == "tail" && c.rootBone == "Tail_01" && Mathf.Approximately(c.pull, 0.12f))
+                || (c.name == "skirt" && c.rootBone == "Skirt_Root" && Mathf.Approximately(c.pull, 0.3f));
         }
 
         // Name shown in the picker: examples from the installer say so.
@@ -321,7 +321,7 @@ namespace PhysBones
         void OnWarnClicked() { if (warnAct != null) warnAct(); }
 
         void RemoveBodyWarned() { RemoveChainsNamed(new List<string>(bodyWarn), "chain(s) on a body bone"); }
-        void RemoveMissing() { RemoveChainsNamed(new List<string>(missingChains), "chain(s) this model has no bone for"); }
+        void RemoveStarterMissing() { RemoveChainsNamed(new List<string>(starterMissing), "example chain(s) from the installer"); }
 
         void RemoveChainsNamed(List<string> names, string what)
         {
