@@ -137,6 +137,11 @@ namespace JigglePhysics
             {
                 bones[i].SetDeformLimits(minS, maxS, spd);
                 bones[i].Solve(dt, substeps, gravityDir);
+                if (bones[i].Runaway && !bones[i].RunawayReported)
+                {
+                    bones[i].RunawayReported = true;
+                    SetStatus("motion on '" + bones[i].Name + "' was held back (too fast). Calm down resets it");
+                }
             }
         }
 
@@ -206,6 +211,9 @@ namespace JigglePhysics
                 showCollidersText = scBtn.GetComponentInChildren<Text>();
             }
 
+            // Before the sections below, so they are placed under it.
+            try { SetupStartHere(); }
+            catch (Exception e) { Debug.LogWarning("[Jiggle] start-here strip failed: " + e); }
             RefreshBoneList();
             try { SetupGroupsUI(); }
             catch (Exception e) { Debug.LogWarning("[Jiggle] copy/paste + groups section failed: " + e); }
@@ -735,6 +743,8 @@ namespace JigglePhysics
             if (close != null) close.onClick.AddListener(CloseBoneBrowser);
             try { SetupBoneCloseX(brt, close); }
             catch (Exception e) { Debug.LogWarning("[Jiggle] bone browser close button failed: " + e); }
+            try { SetupBodyPickUI(brt); }
+            catch (Exception e) { Debug.LogWarning("[Jiggle] bone browser body-bone box failed: " + e); }
 
             boneWindow.SetActive(false);
         }
@@ -874,9 +884,26 @@ namespace JigglePhysics
             if (bone == null || config == null) return;
             if (config.bones == null) config.bones = new List<JiggleBoneConfig>();
 
+            // Body bones (Hips, Chest, arms, legs, head...) shake the whole model: refused unless
+            // the box under the list is ticked.
+            bool holdsOnly;
+            string body = JiggleUtil.BodyBoneName(bone, boundAnimator, out holdsOnly);
+            if (body != null && !allowBodyPick)
+            {
+                SetBoneStatus(BodyRefusal(bone.name, body, holdsOnly));
+                SetStatus("not added: " + bone.name + " is a body bone and would shake the whole model");
+                Debug.LogWarning("[Jiggle] refused body bone '" + bone.name + "' (" + body + (holdsOnly ? ", holds it" : "") + ")");
+                return;
+            }
+
             JiggleBoneConfig bc = new JiggleBoneConfig();
             bc.name = UniqueBoneName(bone.name);
             bc.bone = bone.name;
+            if (body != null)
+            {
+                bc.allowBodyBone = true;
+                Debug.LogWarning("[Jiggle] body bone '" + bone.name + "' (" + body + ") added on purpose");
+            }
             config.bones.Add(bc);
 
             RebindAll();
@@ -978,8 +1005,10 @@ namespace JigglePhysics
             bones.Clear();
             runtimeColliders.Clear();
             colliderMap.Clear();
+            bodyWarn.Clear();
+            missingBones.Clear();
 
-            if (boundAvatar == null || config == null) return;
+            if (boundAvatar == null || config == null) { RefreshTopWarn(); return; }
 
             if (config.colliders != null)
             {
@@ -1002,7 +1031,27 @@ namespace JigglePhysics
                     {
                         Debug.LogWarning(string.Format(
                             "[Jiggle] bone '{0}': transform '{1}' not found", bc.name, bc.bone));
+                        missingBones.Add(bc.name);
                         continue;
+                    }
+
+                    // A body bone shakes everything below it. Added on purpose it runs; switched off
+                    // it is skipped; in an older file (neither) it runs, with a warning in the window.
+                    bool holdsOnly;
+                    string body = JiggleUtil.BodyBoneName(boneT, boundAnimator, out holdsOnly);
+                    if (body != null)
+                    {
+                        if (bc.allowBodyBone.HasValue && !bc.allowBodyBone.Value)
+                        {
+                            Debug.LogWarning("[Jiggle] bone '" + bc.name + "' is a body bone (" + body + ") and is switched off");
+                            continue;
+                        }
+                        if (bc.allowBodyBone != true)
+                        {
+                            bodyWarn.Add(bc.name);
+                            Debug.LogWarning("[Jiggle] WARNING bone '" + bc.name + "' is a body bone (" + body
+                                + "): it can shake your whole model. Remove it, or press Calm down");
+                        }
                     }
 
                     List<JiggleCollider> cols = new List<JiggleCollider>();
@@ -1016,6 +1065,7 @@ namespace JigglePhysics
                         }
 
                     JiggleBone jb = new JiggleBone(bc);
+                    jb.BodyBone = body != null;
                     if (jb.Bind(boneT, cols)) bones.Add(jb);
                     else Debug.LogWarning("[Jiggle] bone '" + bc.name + "' failed to bind");
                 }
@@ -1030,6 +1080,8 @@ namespace JigglePhysics
             HashSet<Transform> moved = new HashSet<Transform>();
             for (int i = 0; i < bones.Count; i++) moved.Add(bones[i].Bone);
             JiggleCollider.MarkCacheable(runtimeColliders, moved);
+
+            RefreshTopWarn();
         }
 
         JiggleCollider BuildCollider(JiggleColliderConfig cc)

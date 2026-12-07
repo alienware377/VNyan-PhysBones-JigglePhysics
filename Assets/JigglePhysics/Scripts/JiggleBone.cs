@@ -40,6 +40,14 @@ namespace JigglePhysics
         List<JiggleCollider> colliders;
         readonly List<JiggleBone> partners = new List<JiggleBone>(); // self-collision peers
 
+        // Set by the plugin for a bone that is (or sits above) a body bone: its squash and stretch is
+        // kept tiny, because scaling it would scale the whole body below it.
+        public bool BodyBone;
+
+        // Runaway motion the safety limits had to catch (reported once, cleared by Restore).
+        public bool Runaway;
+        public bool RunawayReported;
+
         public bool IsBound { get { return bound; } }
         public Vector3 Tip { get { return tip; } }
         public float SelfRadius { get { return Mathf.Max(0f, cfg.selfRadius); } }
@@ -86,6 +94,9 @@ namespace JigglePhysics
             curMult = Vector3.one;
             tip = t.TransformPoint(tipLocal);
             prevTip = tip;
+            aimSet = false;
+            Runaway = false;
+            RunawayReported = false;
         }
 
         public void Solve(float dt, int substeps, Vector3 gravityDir)
@@ -111,7 +122,22 @@ namespace JigglePhysics
 
             // Only the last substep's aim is ever seen (each substep starts again from the rest
             // pose), so the bone is written once instead of once per substep.
-            if (aimSet) t.rotation = aimRot;
+            if (aimSet)
+            {
+                if (JiggleUtil.IsFinite(aimRot)) t.rotation = aimRot;
+                else
+                {
+                    // A broken rotation written to a bone would wreck everything under it.
+                    t.localRotation = bindLocalRot;
+                    t.localScale = bindLocalScale;
+                    curMult = Vector3.one;
+                    tip = restTip0;
+                    prevTip = restTip0;
+                    aimSet = false;
+                    Runaway = true;
+                    return;
+                }
+            }
 
             UpdateDeformation(dt, gravityDir);
         }
@@ -131,9 +157,27 @@ namespace JigglePhysics
             float gPow = Mathf.Clamp01(cfg.weight) * 9.8f;
             float boneRadius = Mathf.Max(0f, cfg.radius);
             bool limit = cfg.limitType == "angle";
+            // Even with the angle limit off a bone never leaves a 120 degree cone around rest.
+            float capDeg = limit ? Mathf.Min(cfg.maxAngle, 150f) : 120f;
 
-            // Verlet inertia + gravity.
+            // A broken tip (not a number) goes back to rest.
+            if (!JiggleUtil.IsFinite(tip) || !JiggleUtil.IsFinite(prevTip))
+            {
+                tip = restTip;
+                prevTip = restTip;
+                Runaway = true;
+            }
+
+            // Verlet inertia + gravity. A tip can carry only a bone's worth of motion (at least 5 cm)
+            // per substep; more than that is a teleport or a fight, and it would whip the bone.
             Vector3 vel = (tip - prevTip) * (1f - damp);
+            float maxVel = Mathf.Max(boneLen * 2f, 0.05f);
+            float vm2 = vel.sqrMagnitude;
+            if (vm2 > maxVel * maxVel)
+            {
+                vel = vel * (maxVel / Mathf.Sqrt(vm2));
+                Runaway = true;
+            }
             Vector3 g = gravityDir * gPow * dt * dt;
             Vector3 next = tip + vel + g;
 
@@ -153,15 +197,15 @@ namespace JigglePhysics
             }
 
             // Bra limiter: clamp the swing to a cone around rest.
-            if (limit)
             {
                 Vector3 rd = restTip - parentPos;
                 Vector3 nd = next - parentPos;
                 float ang = Vector3.Angle(rd, nd);
-                if (ang > cfg.maxAngle && ang > 1e-4f)
+                if (ang > capDeg && ang > 1e-4f)
                 {
-                    Vector3 cd = Vector3.Slerp(rd.normalized, nd.normalized, cfg.maxAngle / ang).normalized;
+                    Vector3 cd = Vector3.Slerp(rd.normalized, nd.normalized, capDeg / ang).normalized;
                     next = parentPos + cd * boneLen;
+                    if (!limit) Runaway = true;
                 }
             }
 
@@ -192,6 +236,8 @@ namespace JigglePhysics
                     next = PinLength(parentPos, next, boneLen);
                 }
             }
+
+            if (!JiggleUtil.IsFinite(next)) { next = restTip; Runaway = true; }
 
             prevTip = tip;
             tip = next;
@@ -226,7 +272,8 @@ namespace JigglePhysics
             float lateral = (1f / Mathf.Sqrt(Mathf.Max(stretchFactor, 1e-3f))) * (1f + 0.5f * squishAmt);
 
             float lo = Mathf.Max(0.05f, cfg_minScale);
-            float hi = Mathf.Max(lo, cfg_maxScale);
+            float hi = Mathf.Min(3f, Mathf.Max(lo, cfg_maxScale));
+            if (BodyBone) { lo = Mathf.Max(lo, 0.9f); hi = Mathf.Min(hi, 1.1f); }
             forward = Mathf.Clamp(forward, lo, hi);
             lateral = Mathf.Clamp(lateral, lo, hi);
 
@@ -238,6 +285,7 @@ namespace JigglePhysics
 
             float k = Mathf.Clamp01(cfg_scaleSpeed * dt);
             curMult = Vector3.Lerp(curMult, mult, k);
+            if (!JiggleUtil.IsFinite(curMult)) { curMult = Vector3.one; Runaway = true; }
 
             t.localScale = Vector3.Scale(bindLocalScale, curMult);
         }

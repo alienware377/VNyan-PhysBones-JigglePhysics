@@ -67,6 +67,12 @@ namespace JigglePhysics
         public bool selfCollide = true;           // collide against other selfCollide bones (e.g. L vs R)
         public float selfRadius = 0.06f;          // sphere radius used for self-collision at the tip
         public List<string> colliders = new List<string>(); // world collider names to collide against
+
+        // Body bones (Hips, Spine, Chest, arms, legs, head...) shake the whole model, so they are
+        // refused as a jiggle bone. true = added on purpose and allowed; false = switched off;
+        // missing (older files) = still runs, with a warning in the window.
+        [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
+        public bool? allowBodyBone;
     }
 
     [Serializable]
