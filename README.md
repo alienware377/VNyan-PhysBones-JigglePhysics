@@ -18,7 +18,11 @@ Both have live tuning windows, and both save to your AppData folder, so you neve
 > Pose Studio stays there; PhysBones and Jiggle Physics now live here. Their earlier history and
 > releases (v1.0.0 to v2.4.0) are in that repo.
 
-> **New in v2.6.0:** both solvers are faster (Jiggle Physics about 1.25x, PhysBones about 1.2x,
+> **New in v2.7.0:** the **Update** button now installs the new version for you: one click to
+> download it, and it finishes when VNyan closes (one Windows permission prompt if VNyan is in
+> Program Files). `install.bat` still works as before.
+>
+> **v2.6.0:** both solvers are faster (Jiggle Physics about 1.25x, PhysBones about 1.2x,
 > and up to 1.45x with colliders) while moving exactly the same as before. Every window has an
 > **X** at the top-right to close it, and an **Update** button shows up when a newer release is out.
 >
@@ -167,7 +171,7 @@ Click **VRChat PhysBones** in the Plugins panel to open the draggable tuning win
 - **Bones** opens the bone browser (below). **Remove** deletes the selected chain.
 - **Import / Show / Clear Colliders**, **Reload**, **Save**.
 - The **X** at the top-right closes the window (the bone browser and the group picker have one too).
-  When a newer release is out, an **Update** button shows next to it and opens the release page.
+  When a newer release is out, an **Update** button shows next to it. It can install the update in one click, or open the release page.
 - **Copy / paste & groups:** see [above](#copy-paste-and-groups).
 
 ### Bone browser

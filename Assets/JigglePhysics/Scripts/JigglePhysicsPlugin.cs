@@ -19,7 +19,7 @@ namespace JigglePhysics
 
         // Release this build belongs to, and the GitHub repo the update check reads
         // (one release covers PhysBones and Jiggle Physics).
-        public const string VERSION = "v2.6.0";
+        public const string VERSION = "v2.7.0";
         public const string REPO = "alienware377/VNyan-PhysBones-JigglePhysics";
 
         // Slider keys -> JiggleBoneConfig fields. Order defines the UI layout order.
@@ -241,8 +241,24 @@ namespace JigglePhysics
             const float left = 12f;   // the window's content padding
             title.SetInsetAndSizeFromParentEdge(RectTransform.Edge.Left, left, Mathf.Max(0f, badgeLeft - 6f - left));
             Text tt = title.GetComponent<Text>();
-            if (tt != null) tt.alignment = TextAnchor.MiddleLeft;
+            if (tt == null) return;
+            tt.alignment = TextAnchor.MiddleLeft;
+            // Same text, smaller if it would run under the badge (the badge is wider while it
+            // says "Restart VNyan to finish").
+            float avail = Mathf.Max(0f, badgeLeft - 6f - left);
+            if (titleBaseSize <= 0) titleBaseSize = tt.fontSize;
+            tt.resizeTextForBestFit = false;
+            tt.horizontalOverflow = HorizontalWrapMode.Overflow;
+            int size = titleBaseSize;
+            tt.fontSize = size;
+            while (size > 8 && tt.preferredWidth > avail)
+            {
+                size--;
+                tt.fontSize = size;
+            }
         }
+
+        int titleBaseSize;
 
         // Narrows a header control that reaches under the X (x W-38..W-12, y 8..32) so it ends
         // 4 px left of it. keepCentre trims the left side by the same amount, so centred text
