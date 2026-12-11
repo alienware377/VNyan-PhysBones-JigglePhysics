@@ -140,15 +140,12 @@ namespace JigglePhysics
             MakeButton(root, "Grp_Delete", "Delete", x, y, 62f, 26f, OnGroupDelete);
             y += 32f;
 
-            // Pick bones... | +/- this bone | Apply to group | [x] Edit together
-            MakeButton(root, "Grp_Pick", "Pick bones...", P, y, bw4, 26f, OnPickClicked);
-            MakeButton(root, "Grp_AddThis", "+/- this bone", P + (bw4 + gap), y, bw4, 26f, OnToggleThisClicked);
-            MakeButton(root, "Grp_Apply", "Apply to group", P + 2f * (bw4 + gap), y, bw4, 26f, OnApplyGroupClicked);
+            // [x] Edit together
             if (tmplToggle != null)
             {
                 GameObject tg = (GameObject)Instantiate(tmplToggle.gameObject);
                 tg.name = "Grp_Link";
-                PlaceAt(tg, root, P + 3f * (bw4 + gap) + 2f, y + 3f, bw4, 20f);
+                PlaceAt(tg, root, P + 2f, y + 1f, cw, 22f);
                 groupLinkToggle = tg.GetComponent<Toggle>();
                 groupLinkToggle.onValueChanged = new Toggle.ToggleEvent();
                 groupLinkToggle.group = null;
@@ -156,7 +153,15 @@ namespace JigglePhysics
                 if (lt != null) { lt.text = "Edit together"; lt.horizontalOverflow = HorizontalWrapMode.Overflow; }
                 groupLinkToggle.onValueChanged.AddListener(OnGroupLinkToggled);
             }
-            y += 30f;
+            y += 28f;
+
+            // Pick bones... | +/- this bone | Apply to group. This is the lowest row of buttons, so the
+            // shared Back up / Restore buttons are fitted onto it: it spans the whole width.
+            float bw3 = (cw - 2f * gap) / 3f;
+            MakeButton(root, "Grp_Pick", "Pick bones...", P, y, bw3, 26f, OnPickClicked);
+            MakeButton(root, "Grp_AddThis", "+/- this bone", P + (bw3 + gap), y, bw3, 26f, OnToggleThisClicked);
+            MakeButton(root, "Grp_Apply", "Apply to group", P + 2f * (bw3 + gap), y, bw3, 26f, OnApplyGroupClicked);
+            y += 32f;
 
             groupInfo = MakeLabel(root, "Grp_Info", "", P, y, cw, 30f, 11, TextAnchor.UpperLeft, FontStyle.Italic);
             groupInfo.horizontalOverflow = HorizontalWrapMode.Wrap;

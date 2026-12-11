@@ -26,4 +26,6 @@
 "Assets\PhysBones\Scripts\PhysBoneGroupsSelfTest.cs"
 "Assets\PhysBones\Scripts\PhysBoneTree.cs"
 "Assets\PhysBones\Scripts\PhysBoneStartHere.cs"
+"Assets\PhysBones\Scripts\PhysBoneWind.cs"
+"Assets\PhysBones\Scripts\PhysBoneFinder.cs"
 "Assets\PhysBones\Scripts\PluginChrome.cs"

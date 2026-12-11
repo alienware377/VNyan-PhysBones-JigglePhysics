@@ -19,7 +19,7 @@ namespace PhysBones
 
         static readonly string[] START_STEPS =
         {
-            "1. Press Bones, then click where a hair, skirt or tail starts.",
+            "1. Press Find chains for me, or press Bones and click where a hair, skirt or tail starts.",
             "2. Move the sliders. You see the change on your model.",
             "3. Press Save so VNyan remembers it next time.",
             "4. Model has its own hair physics too? Tick the Turn off box below."
@@ -69,8 +69,11 @@ namespace PhysBones
             shCollapsed = ReadStartHereCollapsed();
             float P = 12f, W = wrt.rect.width, cw = W - 2f * P;
 
-            shToggleBtn = MakeButton(window.transform, "SH_Toggle", "", P, SH_TOP, 150f, SH_HDR, OnStartHereClicked);
+            shToggleBtn = MakeButton(window.transform, "SH_Toggle", "", P, SH_TOP, 118f, SH_HDR, OnStartHereClicked);
             shToggleText = shToggleBtn.GetComponentInChildren<Text>(true);
+
+            // Between the guide button and Calm down.
+            MakeButton(window.transform, "SH_Find", "Find chains for me", P + 118f + 6f, SH_TOP, W - P - 150f - 6f - (P + 118f + 6f), SH_HDR, OnFindClicked);
 
             Button calm = MakeButton(window.transform, "SH_Calm", "Calm down (reset)", W - P - 150f, SH_TOP, 150f, SH_HDR, OnCalmClicked);
             Image ci = calm.GetComponent<Image>();
@@ -157,7 +160,35 @@ namespace PhysBones
                     RectTransform sc = pk.Find("Grp_Scroll") as RectTransform;
                     if (sc != null) sc.sizeDelta = new Vector2(sc.sizeDelta.x, sc.sizeDelta.y + delta);
                 }
+                Transform fp = window.transform.Find("Find_Panel");
+                if (fp != null)
+                {
+                    RectTransform frt = fp as RectTransform;
+                    if (frt != null) frt.sizeDelta = new Vector2(frt.sizeDelta.x, frt.sizeDelta.y + delta);
+                    RectTransform fsc = fp.Find("Find_Scroll") as RectTransform;
+                    if (fsc != null) fsc.sizeDelta = new Vector2(fsc.sizeDelta.x, fsc.sizeDelta.y + delta);
+                }
                 shBlockH = newH;
+            }
+        }
+
+        // Changes the window's height by delta, keeps its top where it was, and lets the side panels
+        // (group picker, find chains) follow.
+        void GrowWindow(float delta)
+        {
+            RectTransform wrt = window.GetComponent<RectTransform>();
+            wrt.sizeDelta = new Vector2(wrt.sizeDelta.x, wrt.sizeDelta.y + delta);
+            wrt.anchoredPosition = new Vector2(wrt.anchoredPosition.x, wrt.anchoredPosition.y - delta * 0.5f);
+            string[] panels = { "Grp_Picker", "Find_Panel" };
+            string[] scrolls = { "Grp_Scroll", "Find_Scroll" };
+            for (int i = 0; i < panels.Length; i++)
+            {
+                Transform pk = window.transform.Find(panels[i]);
+                RectTransform prt = pk as RectTransform;
+                if (prt == null) continue;
+                prt.sizeDelta = new Vector2(prt.sizeDelta.x, prt.sizeDelta.y + delta);
+                RectTransform sc = pk.Find(scrolls[i]) as RectTransform;
+                if (sc != null) sc.sizeDelta = new Vector2(sc.sizeDelta.x, sc.sizeDelta.y + delta);
             }
         }
 
@@ -182,10 +213,17 @@ namespace PhysBones
         // fromTop (measured down from the window's top) by delta.
         void MoveBelow(RectTransform wrt, float fromTop, float delta)
         {
+            MoveBelow(wrt, fromTop, delta, null);
+        }
+
+        // skipPrefix: controls whose name starts with it stay where they are.
+        void MoveBelow(RectTransform wrt, float fromTop, float delta, string skipPrefix)
+        {
             for (int i = 0; i < window.transform.childCount; i++)
             {
                 RectTransform rt = window.transform.GetChild(i) as RectTransform;
                 if (rt == null || rt.name.StartsWith("SH_")) continue;
+                if (skipPrefix != null && rt.name.StartsWith(skipPrefix)) continue;
                 if (rt.anchorMin != new Vector2(0f, 1f) || rt.anchorMax != new Vector2(0f, 1f)) continue;
                 float top = -(rt.anchoredPosition.y + (1f - rt.pivot.y) * rt.sizeDelta.y);
                 if (top < fromTop) continue;

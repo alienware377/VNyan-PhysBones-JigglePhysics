@@ -85,6 +85,8 @@ namespace JigglePhysics
             try { VNyanInterface.VNyanInterface.VNyanUI.registerPluginButton(BUTTON_NAME, this); }
             catch (Exception e) { Debug.LogWarning("[Jiggle] registerPluginButton failed: " + e.Message); }
 
+            // A backup chosen with Restore is put back before anything reads the config.
+            PluginChrome.ApplyPendingRestore("Jiggle", BackupPaths());
             ResolveConfigPath();
             LoadConfig();
             SetupWindow();
@@ -241,6 +243,13 @@ namespace JigglePhysics
             ClearOfCloseX(wrt, window.transform.Find("Title") as RectTransform, true);
             PluginChrome.EnsureCloseX(wrt, OnCloseClicked, uiFont);
             PluginChrome.HideOtherClose(wrt, "Button_Close");
+            PluginChrome.AddBackupButtons(window, "Jiggle", BackupPaths(), SaveConfig);
+        }
+
+        // The file Save writes: what Back up copies and Restore puts back.
+        static string[] BackupPaths()
+        {
+            return new string[] { Path.Combine(Application.persistentDataPath, CONFIG_FILE) };
         }
 
         // The update badge sits at x (W-156)..(W-44) of the header, over the right half of the

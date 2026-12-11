@@ -172,7 +172,43 @@ Click **VRChat PhysBones** in the Plugins panel to open the draggable tuning win
 - **Import / Show / Clear Colliders**, **Reload**, **Save**.
 - The **X** at the top-right closes the window (the bone browser and the group picker have one too).
   When a newer release is out, an **Update** button shows next to it. It can install the update in one click, or open the release page.
+- **Find chains for me:** looks through your model for hair, tail, skirt, ear, breast and cloth bones and offers them as a checklist. See [below](#find-chains-for-me).
+- **Gentle wind:** a fold-out section with one soft breeze for every chain. See [below](#gentle-wind).
+- **Back up / Restore** (bottom right): copies your `physbones.json` into a dated folder and puts an older copy back at the next start.
 - **Copy / paste & groups:** see [above](#copy-paste-and-groups).
+
+### Find chains for me
+
+Press **Find chains for me** (top of the window) and the model is searched for bones that are named
+like hair, tails, skirts, ears, breasts or cloth. English and Japanese names both work (`Hair`,
+`Tail`, `Skirt`, `Ear`, `Bust`, `Kemomimi`, `Ahoge`, `Ribbon`, ...) and so do VRoid secondary bones
+(`J_Sec_...`, `J_Opt_...`).
+
+- A list opens on the right: `Found 6 chains`, one row per kind with how many chains and bones it
+  holds. Tick the rows you want and press **Add ticked**. **Tick all** and **Untick all** help.
+- Each kind starts with settings that suit it (loose and bouncy ears and tails, firmer skirts, very
+  bouncy breasts, light cloth). Ears and breasts start with **Ignore wind** on.
+- A row with several chains also becomes a group, so one slider moves them all (Edit together).
+- Body bones (Hips, Spine, Chest, Neck, Head, arms, legs) are never offered, and neither are
+  mesh objects. A bone that already has a chain, or that sits under or holds one, is listed under
+  **Already set up (left alone)** and never touched. Nothing you already made is changed.
+- Added chains stay in memory until you press **Save**. **Reload** throws them away.
+
+### Gentle wind
+
+Open **Gentle wind** (below the colliders). It starts closed and off.
+
+- **Wind on:** switches the breeze on or off. It fades in and out over about a second and a half.
+- **Strength:** 0 to 1 (0.3 when first switched on). 1.0 pushes about 2.5 times as hard as full gravity.
+- **Direction:** an angle around the model. 0 = from the front, 90 = from the model's right,
+  180 = from behind, 270 = from its left. The wind turns with the model.
+- **Gustiness:** how much strength and direction drift over time. The drift is smooth, never twitchy.
+- **Ignore wind:** per chain (or per group when a group is picked at the top). Use it for ears,
+  breasts or anything that should stay put. It is copied by Copy / Paste and Apply to group.
+
+In `physbones.json` the wind lives under `settings`:
+`"wind": { "enabled": true, "strength": 0.3, "direction": 0, "gustiness": 0.3 }`, and a chain can have
+`"ignoreWind": true`. Files without them behave exactly as before (no wind).
 
 ### Bone browser
 
@@ -271,6 +307,7 @@ Click **Jiggle Physics**: `Weight`, `Bounce`, `Stiffness`, `Damping`, `Pull`, `B
 `Stretch`, `Squish` and `Radius` sliders, which all apply instantly, plus the bra limiter and
 self-collision ticks and the [copy, paste and groups](#copy-paste-and-groups) section.
 **Save** writes to AppData. Turning the plugin off fully restores the original rotation **and scale**.
+**Back up** (bottom right of both windows) copies your config into a dated folder under `PluginBackups`; **Restore** lists the newest ones and puts the chosen one back the next time VNyan starts.
 
 ### Notes
 

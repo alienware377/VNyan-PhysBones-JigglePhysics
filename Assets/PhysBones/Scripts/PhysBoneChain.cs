@@ -23,6 +23,10 @@ namespace PhysBones
         public int substeps = 2;
         public Vector3 gravityDir = Vector3.down;
 
+        // Wind push for this frame as a world-space acceleration (m/s^2), set by the plugin before
+        // Solve. Zero means no wind; the solver then does exactly what it did before wind existed.
+        public Vector3 wind = Vector3.zero;
+
         readonly ChainConfig cfg;
         Transform root;
         List<PhysBoneCollider> colliders;
@@ -55,6 +59,7 @@ namespace PhysBones
         }
 
         public bool IsBound { get { return bound; } }
+        public bool IgnoresWind { get { return cfg.ignoreWind; } }
         public int JointCount { get { return joints.Count; } }
 
         // Every bone this chain rotates (for telling which colliders can be measured once per frame).
@@ -180,6 +185,18 @@ namespace PhysBones
             bool limit = cfg.limitType == "angle";
             float boneRadius = Mathf.Max(0f, cfg.radius);
 
+            // Wind is one more small push on every tip, like gravity. Skipped completely when it is
+            // off, not finite, or this chain ignores it.
+            bool useWind = !cfg.ignoreWind && BoneUtil.IsFinite(wind)
+                && (wind.x != 0f || wind.y != 0f || wind.z != 0f);
+            float wdx = 0f, wdy = 0f, wdz = 0f;
+            if (useWind)
+            {
+                wdx = (float)((float)(wind.x * dt) * dt);
+                wdy = (float)((float)(wind.y * dt) * dt);
+                wdz = (float)((float)(wind.z * dt) * dt);
+            }
+
             // Reset every included bone to its rest pose so each joint's rest direction
             // is measured from its (already-aimed) parent this substep.
             for (int i = 0; i < allBones.Count; i++)
@@ -249,6 +266,12 @@ namespace PhysBones
                 float nx = (float)((float)(tip.x + vx) + gx);
                 float ny = (float)((float)(tip.y + vy) + gy);
                 float nz = (float)((float)(tip.z + vz) + gz);
+                if (useWind)
+                {
+                    nx = (float)(nx + wdx);
+                    ny = (float)(ny + wdy);
+                    nz = (float)(nz + wdz);
+                }
 
                 // Pull back toward the animated rest position (Vector3.Lerp, written out).
                 float pt = Mathf.Clamp01(pullStrength);

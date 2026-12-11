@@ -103,6 +103,8 @@ namespace PhysBones
             uiFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             CreateGLMat();
 
+            // A backup chosen with Restore is put back before anything reads the config.
+            PluginChrome.ApplyPendingRestore("PhysBones", BackupPaths());
             ResolveConfigPath();
             LoadConfig();
             SetupWindow();
@@ -146,8 +148,20 @@ namespace PhysBones
             if (dt <= 0f) return;
 
             for (int i = 0; i < runtimeColliders.Count; i++) runtimeColliders[i].BeginFrame();
+
+            // One soft push for every chain this frame, worked out once. Guarded: a problem here
+            // must never stop the physics or the plugins after this one.
+            Vector3 wind = Vector3.zero;
+            try { wind = UpdateWind(dt); }
+            catch (Exception e)
+            {
+                windBlend = 0f;
+                if (!windErrorLogged) { windErrorLogged = true; Debug.LogWarning("[PhysBones] wind skipped (" + e.Message + ")"); }
+            }
+
             for (int i = 0; i < chains.Count; i++)
             {
+                chains[i].wind = wind;
                 chains[i].Solve(dt);
                 if (chains[i].Runaway && !chains[i].RunawayLogged)
                 {
@@ -247,8 +261,12 @@ namespace PhysBones
             try { SetupStartHere(); }
             catch (Exception e) { Debug.LogWarning("[PhysBones] start-here strip failed: " + e); }
             RefreshChainList();
+            try { SetupWindUI(); }
+            catch (Exception e) { Debug.LogWarning("[PhysBones] wind section failed: " + e); }
             try { SetupGroupsUI(); }
             catch (Exception e) { Debug.LogWarning("[PhysBones] copy/paste + groups section failed: " + e); }
+            try { SetupFinderPanel(); }
+            catch (Exception e) { Debug.LogWarning("[PhysBones] find chains panel failed: " + e); }
             try { SetupTree(); }
             catch (Exception e) { Debug.LogWarning("[PhysBones] chain tree failed: " + e); }
             // Last, so the X sits above the runtime-built UI.
@@ -275,6 +293,13 @@ namespace PhysBones
             ClearOfCloseX(wrt, window.transform.Find("Title") as RectTransform, true);
             PluginChrome.EnsureCloseX(wrt, OnCloseClicked, uiFont);
             PluginChrome.HideOtherClose(wrt, "Button_Close");
+            PluginChrome.AddBackupButtons(window, "PhysBones", BackupPaths(), SaveConfig);
+        }
+
+        // The file Save writes: what Back up copies and Restore puts back.
+        static string[] BackupPaths()
+        {
+            return new string[] { Path.Combine(Application.persistentDataPath, CONFIG_FILE) };
         }
 
         // The update badge sits at x (W-156)..(W-44) of the header, over the right half of the
@@ -386,6 +411,8 @@ namespace PhysBones
                 suppressCallbacks = false;
             }
 
+            RefreshWindUI();
+
             // The picker at the top is a folder tree (PhysBoneTree.cs); keep what was shown when the
             // window is reopened, as long as it still exists.
             if (editGroup != null && (config.groups == null || !config.groups.Contains(editGroup))) editGroup = null;
@@ -436,6 +463,7 @@ namespace PhysBones
                     StringComparison.OrdinalIgnoreCase);
 
             suppressCallbacks = false;
+            RefreshIgnoreWindToggle();
             RefreshGroupUI();
         }
 

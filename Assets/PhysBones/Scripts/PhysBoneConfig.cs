@@ -27,6 +27,20 @@ namespace PhysBones
         // Optional override of the component-type-name substrings matched for the above.
         // null/empty = use the built-in defaults (springbone, dynamicbone, magicacloth, spcrjointdynamics).
         public List<string> nativePhysicsTypes = null;
+
+        // Gentle wind for every chain (off unless switched on). Missing in older files = no wind.
+        [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
+        public WindSettings wind = null;
+    }
+
+    // A soft, steady breeze in the avatar's own space, so it turns with the model.
+    [Serializable]
+    public class WindSettings
+    {
+        public bool enabled = false;
+        public float strength = 0.3f;     // 0..1
+        public float direction = 0f;      // degrees around the avatar: 0 = from the front, 90 = from its right, 180 = from behind
+        public float gustiness = 0.3f;    // 0..1 how much strength and direction drift over time (smooth, never jittery)
     }
 
     [Serializable]
@@ -62,6 +76,10 @@ namespace PhysBones
         public float maxAngle = 45f;         // degrees, used when limitType == "angle"
         public float radius = 0f;            // bone collision radius (meters)
         public float maxStretch = 0f;        // 0..1 allowed stretch beyond rest length (0 = rigid)
+
+        // true = the global wind does not push this chain (ears, for example). Left out of the file when false.
+        [Newtonsoft.Json.JsonProperty(DefaultValueHandling = Newtonsoft.Json.DefaultValueHandling.Ignore)]
+        public bool ignoreWind = false;
 
         // A chain that starts at a body bone (Hips, Spine, Chest, arms, legs, head...) or above one
         // moves the whole model. true = added on purpose and allowed; false = switched off;
