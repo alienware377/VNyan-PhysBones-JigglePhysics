@@ -17,6 +17,12 @@ namespace JigglePhysics
 
         void Start()
         {
+            string fxFlag = Path.Combine(Application.persistentDataPath, FX_TEST_FLAG);
+            if (File.Exists(fxFlag))
+            {
+                try { File.Delete(fxFlag); } catch { }
+                StartCoroutine(FxSelfTest());
+            }
             string flag = Path.Combine(Application.persistentDataPath, GROUPS_TEST_FLAG);
             if (!File.Exists(flag)) return;
             try { File.Delete(flag); } catch { }
@@ -34,7 +40,10 @@ namespace JigglePhysics
             return x.weight == y.weight && x.bounce == y.bounce && x.stiffness == y.stiffness
                 && x.damping == y.damping && x.pull == y.pull && x.maxAngle == y.maxAngle
                 && x.stretch == y.stretch && x.squish == y.squish && x.radius == y.radius
-                && x.limitType == y.limitType && x.selfCollide == y.selfCollide;
+                && x.limitType == y.limitType && x.selfCollide == y.selfCollide
+                && JiggleFx.Same(x.rope, y.rope) && JiggleFx.Same(x.shakes, y.shakes) && JiggleFx.Same(x.sway, y.sway)
+                && JiggleFx.Same(x.settle, y.settle) && JiggleFx.Same(x.mix, y.mix) && JiggleFx.Same(x.follow, y.follow)
+                && JiggleFx.Same(x.axes, y.axes);
         }
 
         static Rect WorldRect(RectTransform rt)

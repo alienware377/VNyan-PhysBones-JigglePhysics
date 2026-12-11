@@ -119,6 +119,7 @@ namespace JigglePhysics
 
         void LateUpdate()
         {
+            if (fxPanel != null && fxPanel.activeSelf) TickFxUi();
             if (config == null || config.settings == null || !config.settings.enabled) return;
 
             EnsureAvatar();
@@ -135,8 +136,14 @@ namespace JigglePhysics
             float spd = config.settings.scaleSpeed;
 
             for (int i = 0; i < runtimeColliders.Count; i++) runtimeColliders[i].BeginFrame();
+            Quaternion avRot = boundAvatar.transform.rotation;
+            float realDt = Time.deltaTime;
+            JiggleBoneConfig watched = FxWatchedBone();
             for (int i = 0; i < bones.Count; i++)
             {
+                bones[i].AvatarRot = avRot;
+                bones[i].RealDt = realDt;
+                bones[i].WatchSpeed = watched != null && bones[i].Config == watched;
                 bones[i].SetDeformLimits(minS, maxS, spd);
                 bones[i].Solve(dt, substeps, gravityDir);
                 if (bones[i].Runaway && !bones[i].RunawayLogged)
@@ -224,10 +231,15 @@ namespace JigglePhysics
             try { SetupStartHere(); }
             catch (Exception e) { Debug.LogWarning("[Jiggle] start-here strip failed: " + e); }
             RefreshBoneList();
+            // Above the copy / paste section, so that one stays the lowest.
+            try { SetupEffectsEntry(); }
+            catch (Exception e) { Debug.LogWarning("[Jiggle] extra effects button failed: " + e); }
             try { SetupGroupsUI(); }
             catch (Exception e) { Debug.LogWarning("[Jiggle] copy/paste + groups section failed: " + e); }
             try { SetupTree(); }
             catch (Exception e) { Debug.LogWarning("[Jiggle] bone tree failed: " + e); }
+            try { SetupFxPanel(); }
+            catch (Exception e) { Debug.LogWarning("[Jiggle] extra effects panel failed: " + e); }
             // Last, so the X sits above the runtime-built UI.
             try { SetupCloseX(); }
             catch (Exception e) { Debug.LogWarning("[Jiggle] close button failed: " + e); }
@@ -242,6 +254,8 @@ namespace JigglePhysics
             if (wrt == null) return;
             ClearOfCloseX(wrt, window.transform.Find("Title") as RectTransform, true);
             PluginChrome.EnsureCloseX(wrt, OnCloseClicked, uiFont);
+            // After the window's own X, so the panel is seen as part of it and keeps its place.
+            if (fxPanelRT != null) PluginChrome.EnsureCloseX(fxPanelRT, CloseFxPanel, uiFont);
             PluginChrome.HideOtherClose(wrt, "Button_Close");
             PluginChrome.AddBackupButtons(window, "Jiggle", BackupPaths(), SaveConfig);
         }
@@ -1039,6 +1053,15 @@ namespace JigglePhysics
                 }
             }
 
+            // Every configured bone's transform, so a rope line stops where another jiggle bone starts.
+            HashSet<Transform> configured = new HashSet<Transform>();
+            if (config.bones != null)
+                foreach (JiggleBoneConfig bc0 in config.bones)
+                {
+                    Transform t0 = bc0 == null ? null : JiggleUtil.Find(boundAvatar.transform, boundAnimator, bc0.bone);
+                    if (t0 != null) configured.Add(t0);
+                }
+
             if (config.bones != null)
             {
                 foreach (JiggleBoneConfig bc in config.bones)
@@ -1084,6 +1107,7 @@ namespace JigglePhysics
 
                     JiggleBone jb = new JiggleBone(bc);
                     jb.BodyBone = body != null;
+                    jb.OtherBones = configured;
                     if (jb.Bind(boneT, cols)) bones.Add(jb);
                     else Debug.LogWarning("[Jiggle] bone '" + bc.name + "' failed to bind");
                 }

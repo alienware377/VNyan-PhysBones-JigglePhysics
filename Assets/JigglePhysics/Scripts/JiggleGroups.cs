@@ -18,6 +18,14 @@ namespace JigglePhysics
             public float weight, bounce, stiffness, damping, pull, maxAngle, stretch, squish, radius;
             public string limitType;
             public bool selfCollide;
+            // The extra effects (null = never touched). Copied by value, so a paste never shares them.
+            public RopeConfig rope;
+            public ShakeConfig shakes;
+            public SwayConfig sway;
+            public SettleConfig settle;
+            public MixConfig mix;
+            public FollowConfig follow;
+            public AxesConfig axes;
 
             public static Tuning Of(JiggleBoneConfig b)
             {
@@ -34,6 +42,13 @@ namespace JigglePhysics
                 t.radius = b.radius;
                 t.limitType = b.limitType;
                 t.selfCollide = b.selfCollide;
+                t.rope = JiggleFx.CloneOf(b.rope);
+                t.shakes = JiggleFx.CloneOf(b.shakes);
+                t.sway = JiggleFx.CloneOf(b.sway);
+                t.settle = JiggleFx.CloneOf(b.settle);
+                t.mix = JiggleFx.CloneOf(b.mix);
+                t.follow = JiggleFx.CloneOf(b.follow);
+                t.axes = JiggleFx.CloneOf(b.axes);
                 return t;
             }
 
@@ -50,6 +65,13 @@ namespace JigglePhysics
                 b.radius = radius;
                 b.limitType = limitType;
                 b.selfCollide = selfCollide;
+                b.rope = JiggleFx.CloneOf(rope);
+                b.shakes = JiggleFx.CloneOf(shakes);
+                b.sway = JiggleFx.CloneOf(sway);
+                b.settle = JiggleFx.CloneOf(settle);
+                b.mix = JiggleFx.CloneOf(mix);
+                b.follow = JiggleFx.CloneOf(follow);
+                b.axes = JiggleFx.CloneOf(axes);
             }
         }
 
@@ -652,6 +674,7 @@ namespace JigglePhysics
         {
             SyncEditGroup();
             UpdateTreeCaption();
+            RefreshFxUI();
             if (treePanel != null && treePanel.activeSelf) RebuildTreeRows(false);
             if (!groupUiReady || config == null) return;
             if (clipLabel != null)

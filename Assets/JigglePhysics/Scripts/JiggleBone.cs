@@ -11,7 +11,7 @@ namespace JigglePhysics
     // its forward points at the solved tip (the swing/jiggle), and its localScale is driven by
     // how far the tip has sagged (stretch) and how deep colliders are pressing in (squish),
     // with volume preservation so it reads as soft tissue rather than a balloon.
-    public class JiggleBone
+    public partial class JiggleBone
     {
         readonly JiggleBoneConfig cfg;
 
@@ -99,6 +99,7 @@ namespace JigglePhysics
             curMult = Vector3.one;
             bindTime = Time.unscaledTime;
             bound = true;
+            FxBind();
             return true;
         }
 
@@ -117,6 +118,7 @@ namespace JigglePhysics
             RunawayReported = false;
             winCount = 0;
             bindTime = Time.unscaledTime;
+            FxRestore();
         }
 
         public void Solve(float dt, int substeps, Vector3 gravityDir)
@@ -137,6 +139,7 @@ namespace JigglePhysics
             int sub = Mathf.Clamp(substeps, 1, 8);
             float sdt = dt / sub;
             aimSet = false;
+            FxPre(dt);
             for (int s = 0; s < sub; s++)
                 Substep(sdt, gravityDir);
 
@@ -144,9 +147,11 @@ namespace JigglePhysics
             // pose), so the bone is written once instead of once per substep.
             if (aimSet)
             {
+                if (fxExtras) FxApplyTilt();
                 if (JiggleUtil.IsFinite(aimRot)) t.rotation = aimRot;
                 else
                 {
+                    if (fxExtras) FxPanic("the aim");
                     // A broken rotation written to a bone would wreck everything under it.
                     t.localRotation = bindLocalRot;
                     t.localScale = bindLocalScale;
@@ -160,6 +165,7 @@ namespace JigglePhysics
             }
 
             UpdateDeformation(dt, gravityDir);
+            if (fxAny) FxPost(dt);
         }
 
         void Substep(float dt, Vector3 gravityDir)
@@ -200,9 +206,11 @@ namespace JigglePhysics
             }
             Vector3 g = gravityDir * gPow * dt * dt;
             Vector3 next = tip + vel + g;
+            if (fxJerk) next += fxJerkAcc * dt;
 
             // Pull toward the animated rest tip.
             next = Vector3.Lerp(next, restTip, pull);
+            if (fxAxis) next = FxAxisLock(next, restTip);
 
             // Rigid length (the visible elongation is done in scale, not by stretching the arm).
             next = PinLength(parentPos, next, boneLen);

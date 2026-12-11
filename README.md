@@ -309,6 +309,42 @@ self-collision ticks and the [copy, paste and groups](#copy-paste-and-groups) se
 **Save** writes to AppData. Turning the plugin off fully restores the original rotation **and scale**.
 **Back up** (bottom right of both windows) copies your config into a dated folder under `PluginBackups`; **Restore** lists the newest ones and puts the chosen one back the next time VNyan starts.
 
+### Extra effects
+
+Press **Extra effects...** (under the collider buttons) to open a side panel to the left of the
+tuning window. Every effect is a fold-out with a green light in its heading, all off until you
+switch one on, and every control has a small **?** that explains it in plain words. The panel
+edits the bone shown at the top, or every bone of a group picked there or sharing a linked group.
+Copy, Paste and Apply to group carry all of these settings too. An effect you never touched writes
+nothing to the file.
+
+- **Rope:** motion that starts at the jiggle bone rolls down the bones below it like a wave in a
+  rope or a whip, bounces off the end and runs back up. Sliders: Strength, Damping down the line
+  (root to tip), Reverse damping (tip to root, how much of the bounce comes back), Wave amplitude,
+  Wave speed, Wave length, Tension, Tip weight. It follows the bones below the jiggle bone (up to 10,
+  stopping at another jiggle bone), so use it on a hair strand or tail root. A note in the section
+  says how many bones it found. A rope bone that is animated keeps its animation.
+- **Shakes and jerks:** small shakes, medium shakes and big jerks, each with its own light,
+  Strength, How often and How long. They fire while the bone's movement speed is between the two
+  markers of the speed bar (one bar, two handles, the lit part is the range, a thin line shows the
+  speed right now). **Outside the range instead** flips it to below the low marker and above the
+  high one. The bar goes from 0 to 3 meters a second.
+- **Idle sway:** a gentle breathing motion that never stops. Strength, Speed, side to side or up
+  and down, and Calm while moving.
+- **Settle bounce:** a springy overshoot when movement stops. Strength, Springiness, Speed,
+  Sensitivity.
+- **Mix with animation:** how much of the jiggle is used, 0 to 100%.
+- **Move with the avatar:** how much of the whole model's movement the bone feels, 0 to 200%.
+- **Swing directions:** limits how far the bone may swing up and down, side to side and forward
+  and back (along the model, so it keeps working when the model turns).
+
+In `jigglephysics.json` each bone may carry `rope`, `shakes`, `sway`, `settle`, `mix`, `follow` and
+`axes` objects, each with an `on` field. Older files without them load exactly as before.
+Shakes, sway, settle bounce and the rope's wave only tilt the aim after the spring is solved, so
+they can not make it run away. The big jerk gives the spring a short pull, and the usual limits
+(Bra Angle, the speed cap, Calm down) still hold. Everything is clamped, so no mix of sliders can
+send a bone flying.
+
 ### Notes
 
 - Deformation writes the bone's scale every frame. If something else animates the same bones'
