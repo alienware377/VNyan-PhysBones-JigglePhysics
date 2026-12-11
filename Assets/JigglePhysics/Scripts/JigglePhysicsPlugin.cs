@@ -19,7 +19,7 @@ namespace JigglePhysics
 
         // Release this build belongs to, and the GitHub repo the update check reads
         // (one release covers PhysBones and Jiggle Physics).
-        public const string VERSION = "v2.7.0";
+        public const string VERSION = "v2.8.0";
         public const string REPO = "alienware377/VNyan-PhysBones-JigglePhysics";
 
         // Slider keys -> JiggleBoneConfig fields. Order defines the UI layout order.

@@ -18,7 +18,16 @@ Both have live tuning windows, and both save to your AppData folder, so you neve
 > Pose Studio stays there; PhysBones and Jiggle Physics now live here. Their earlier history and
 > releases (v1.0.0 to v2.4.0) are in that repo.
 
-> **New in v2.7.0:** the **Update** button now installs the new version for you: one click to
+> **New in v2.8.0:**
+> - **PhysBones:** **Gentle wind** (one soft breeze for every chain, with strength, direction and
+>   gusts, and an **Ignore wind** tick per chain), and **Find chains for me** (finds hair, tails,
+>   skirts, ears and cloth on your model and adds the ones you tick).
+> - **Jiggle Physics:** an **Extra effects** panel with Rope, Shakes and jerks, Idle sway, Settle
+>   bounce, Mix with animation, Move with the avatar and Swing directions. All off until you switch
+>   them on.
+> - **Both:** **Back up** and **Restore** buttons in the window.
+>
+> **v2.7.0:** the **Update** button now installs the new version for you: one click to
 > download it, and it finishes when VNyan closes (one Windows permission prompt if VNyan is in
 > Program Files). `install.bat` still works as before.
 >
