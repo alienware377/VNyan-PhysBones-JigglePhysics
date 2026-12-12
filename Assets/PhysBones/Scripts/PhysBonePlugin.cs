@@ -73,6 +73,9 @@ namespace PhysBones
 
         // ----- UI state -----
         GameObject window;
+        // title sections, scroll cap and "?" chips of the main window (SetupChrome)
+        PluginChrome.TitleTree sections;
+        PluginChrome.HelpChips mainHelp;
         Dropdown chainDropdown;
         Toggle enabledToggle;
         Toggle limitToggle;
@@ -109,6 +112,7 @@ namespace PhysBones
             LoadConfig();
             SetupWindow();
             SetupBoneBrowser();
+            FinishHelp();
             // "Update vX" button left of the window's X when a newer release is out; the title
             // moves to the left to make room for it.
             if (window != null)
@@ -272,6 +276,9 @@ namespace PhysBones
             // Last, so the X sits above the runtime-built UI.
             try { SetupCloseX(); }
             catch (Exception e) { Debug.LogWarning("[PhysBones] close button failed: " + e); }
+            // After everything is built: the height cap with its scroll bar, the fold-out sections, the "?" chips.
+            try { SetupChrome(); }
+            catch (Exception e) { Debug.LogWarning("[PhysBones] window sections failed: " + e); }
 
             // Hidden until the plugin button is clicked.
             window.SetActive(false);
@@ -293,8 +300,68 @@ namespace PhysBones
             ClearOfCloseX(wrt, window.transform.Find("Title") as RectTransform, true);
             PluginChrome.EnsureCloseX(wrt, OnCloseClicked, uiFont);
             PluginChrome.HideOtherClose(wrt, "Button_Close");
-            PluginChrome.AddBackupButtons(window, "PhysBones", BackupPaths(), SaveConfig);
+            PluginChrome.AddBackupButtons(window, "PhysBones", BackupPaths(), SaveConfig, SetStatus);
         }
+
+        // Everything below the title bar and the status line scrolls when the window would be taller than the
+        // screen; the rows are folded into sections (see PluginChrome.cs: CapWindow, TitleTree, HelpChips).
+        void SetupChrome()
+        {
+            RectTransform wrt = window.GetComponent<RectTransform>();
+            if (wrt == null) return;
+            PluginChrome.CapOptions o = new PluginChrome.CapOptions();
+            o.HeaderHeight = SH_TOP;
+            o.Pinned = new string[] { "Title", "Label_Status" };
+            o.Keep = new string[] { "Tree_Panel", "Tree_Blocker", "Find_Panel", "Grp_Picker" };
+            PluginChrome.CapWindow(wrt, o);
+
+            sections = new PluginChrome.TitleTree(wrt, "[PhysBones] ", SECTIONS_FILE, uiFont);
+            sections.Add("start", "Start here", "SH_Find", true)
+                .Add("chain", "Chain settings", "Lbl_Chain", false)
+                .Add("save", "Chains and saving", "Button_Bones", false)
+                .Add("colliders", "Colliders", "Button_ImportColliders", false)
+                .Add("wind", "Gentle wind", "Wind_Hint", false)
+                .Add("groups", "Copy / paste and groups", "Grp_Clip", false)
+                .Hide("SH_Toggle", "Wind_Divider", "Grp_Divider", "Grp_Title");
+            sections.Build();
+            UpdateWindHeader();
+
+            Dictionary<string, string> tips = BuildTips();
+            mainHelp = PluginChrome.HelpChips.Attach(wrt, "[PhysBones] ", uiFont, tips);
+            mainHelp.AddAll();
+            Transform wb = PluginChrome.FindDeep(wrt, "SH_WarnBtn");
+            if (wb != null) mainHelp.Add((RectTransform)wb, "SH_WarnBtn");
+            sideHelp.Clear();
+            RectTransform fp = finderPanel != null ? finderPanel.GetComponent<RectTransform>() : null;
+            if (fp != null) { findHelp = PluginChrome.HelpChips.Attach(fp, "[PhysBones] ", uiFont, tips); findHelp.AddAll(); sideHelp.Add(findHelp); }
+            RectTransform pk = picker != null ? picker.GetComponent<RectTransform>() : null;
+            if (pk != null) { PluginChrome.HelpChips ph = PluginChrome.HelpChips.Attach(pk, "[PhysBones] ", uiFont, tips); ph.AddAll(); sideHelp.Add(ph); }
+            mainHelp.Report();
+        }
+
+        // After the bone browser exists (it is made after the main window): its "?" chips, then the one summary of
+        // texts that no control used.
+        void FinishHelp()
+        {
+            try
+            {
+                Dictionary<string, string> tips = BuildTips();
+                if (boneWindow != null)
+                {
+                    PluginChrome.HelpChips bh = PluginChrome.HelpChips.Attach(boneWindow.GetComponent<RectTransform>(), "[PhysBones] ", uiFont, tips);
+                    bh.AddAll();
+                    sideHelp.Add(bh);
+                }
+                if (mainHelp == null) return;
+                List<PluginChrome.HelpChips> all = new List<PluginChrome.HelpChips>(sideHelp);
+                all.Add(mainHelp);
+                // the list in the Find panel is rebuilt each time, so its headings get their chips then
+                PluginChrome.LogUnusedTips("[PhysBones] ", tips, all, new string[] { "Find_Found", "Find_Done", "Find_Kind" });
+            }
+            catch (Exception e) { Debug.LogWarning("[PhysBones] help summary failed: " + e.Message); }
+        }
+
+        readonly List<PluginChrome.HelpChips> sideHelp = new List<PluginChrome.HelpChips>();
 
         // The file Save writes: what Back up copies and Restore puts back.
         static string[] BackupPaths()
@@ -419,8 +486,28 @@ namespace PhysBones
             if (editGroup != null) { SyncEditGroup(); if (selectedChain != null) PushChainToUI(); else UpdateTreeCaption(); }
             else if (selectedChain != null && config.chains != null && config.chains.Contains(selectedChain))
                 SelectChain(config.chains.IndexOf(selectedChain));
-            else if (config.chains != null && config.chains.Count > 0) SelectChain(0);
+            else if (config.chains != null && config.chains.Count > 0) SelectChain(FirstWorkingChainIndex());
             else { selectedChain = null; UpdateTreeCaption(); }
+        }
+
+        // True once the user picked a chain or group; before that the shown chain follows what the model really has.
+        bool userPickedChain;
+
+        // The first chain of the file that is running on this model; the first in the file when none is (or no model yet).
+        int FirstWorkingChainIndex()
+        {
+            if (config == null || config.chains == null) return 0;
+            for (int i = 0; i < config.chains.Count; i++)
+                for (int k = 0; k < chains.Count; k++)
+                    if (config.chains[i] != null && chains[k].name == config.chains[i].name) return i;
+            return 0;
+        }
+
+        bool ChainIsRunning(ChainConfig c)
+        {
+            if (c == null) return false;
+            for (int k = 0; k < chains.Count; k++) if (chains[k].name == c.name) return true;
+            return false;
         }
 
         void OnChainSelected(int index)
@@ -530,6 +617,8 @@ namespace PhysBones
             RefreshChainList();
             RefreshGroupUI();
             RebuildPickerRows();
+            // The Find chains list would still show chains the file no longer has.
+            if (finderPanel != null && finderPanel.activeSelf && boundAvatar != null) { ScanFind(); RebuildFindRows(); }
             SetStatus("Reloaded " + Path.GetFileName(configPath));
         }
 
@@ -834,8 +923,25 @@ namespace PhysBones
             catch (Exception e) { Debug.LogWarning("[PhysBones] bone browser close button failed: " + e); }
             try { SetupBodyPickUI(brt); }
             catch (Exception e) { Debug.LogWarning("[PhysBones] bone browser body-bone box failed: " + e); }
+            try { FitBoneBrowserLayout(brt); }
+            catch (Exception e) { Debug.LogWarning("[PhysBones] bone browser height failed: " + e); }
 
             boneWindow.SetActive(false);
+        }
+
+        float boneFullHeight;
+
+        // The list follows the window's height, so the window can be made shorter than its built size.
+        void FitBoneBrowserLayout(RectTransform brt)
+        {
+            RectTransform sv = FindIn<RectTransform>(boneWindow, "BoneScrollView");
+            if (sv != null && brt != null)
+            {
+                float l, st, r, b;
+                BoxInPanel(brt, sv, out l, out st, out r, out b);
+                PluginChrome.Stretch(sv, l, st, brt.rect.width - r, 12f);
+            }
+            boneFullHeight = brt != null ? brt.rect.height : 0f;
         }
 
         void OnBonesClicked()
@@ -851,6 +957,7 @@ namespace PhysBones
             if (show)
             {
                 boneWindow.transform.SetAsLastSibling();
+                if (boneFullHeight > 0f) PluginChrome.FitToCanvas(boneWindow.GetComponent<RectTransform>(), boneFullHeight, 24f);
                 EnsureAvatar();
                 RebuildBoneTree();
             }
@@ -1210,6 +1317,14 @@ namespace PhysBones
             HashSet<Transform> moved = new HashSet<Transform>();
             for (int i = 0; i < chains.Count; i++) chains[i].AddMovedBones(moved);
             PhysBoneCollider.MarkCacheable(runtimeColliders, moved);
+
+            // Until the user picks one, the shown chain is one this model really has, not a skipped one.
+            if (!userPickedChain && editGroup == null && chains.Count > 0 && !ChainIsRunning(selectedChain))
+            {
+                int first = FirstWorkingChainIndex();
+                if (config.chains != null && first >= 0 && first < config.chains.Count && ChainIsRunning(config.chains[first]))
+                    SelectChain(first);
+            }
 
             RefreshTopWarn();
         }

@@ -233,7 +233,7 @@ namespace JigglePhysics
                 FxLogChange(ref wasMix, mxOn, "mix with animation", mxOn ? Mathf.RoundToInt(Mathf.Clamp01(mx.amount) * 100f) + "% of the jiggle" : null);
             if (foOn != wasFollow)
                 FxLogChange(ref wasFollow, foOn, "move with the avatar", foOn ? Mathf.RoundToInt(Mathf.Clamp(fo.amount, 0f, 2f) * 100f) + "% of the model's movement" : null);
-            if (axOn != wasAxes) FxLogChange(ref wasAxes, axOn, "swing directions", axOn ? "some swing directions limited" : null);
+            if (axOn != wasAxes) FxLogChange(ref wasAxes, axOn, "swing directions", axOn ? AxesWords(ax) : null);
 
             bool any = rOn || shOn || swOn || seOn || mxOn || foOn || axOn;
             if (!any)
@@ -346,6 +346,17 @@ namespace JigglePhysics
         }
 
         // ------------------------------------------------------------------ swing directions
+
+        // What the log says when swing directions are switched on: which directions are really held back.
+        static string AxesWords(AxesConfig ax)
+        {
+            float ud = Mathf.Clamp01(ax.upDown), lr = Mathf.Clamp01(ax.sideToSide), fb = Mathf.Clamp01(ax.frontBack);
+            string s = "";
+            if (ud < 0.995f) s += (s.Length > 0 ? ", " : "") + "up and down " + Mathf.RoundToInt(ud * 100f) + "%";
+            if (lr < 0.995f) s += (s.Length > 0 ? ", " : "") + "side to side " + Mathf.RoundToInt(lr * 100f) + "%";
+            if (fb < 0.995f) s += (s.Length > 0 ? ", " : "") + "forward and back " + Mathf.RoundToInt(fb * 100f) + "%";
+            return s.Length > 0 ? "limited: " + s : "no direction is limited (all at 100%)";
+        }
 
         Vector3 FxAxisLock(Vector3 next, Vector3 restTip)
         {

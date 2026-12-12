@@ -31,5 +31,6 @@
 "Assets\JigglePhysics\Scripts\JiggleEffectsUI.cs"
 "Assets\JigglePhysics\Scripts\JiggleEffectsSelfTest.cs"
 "Assets\JigglePhysics\Scripts\JiggleFxTips.cs"
+"Assets\JigglePhysics\Scripts\JiggleTips.cs"
 "Assets\JigglePhysics\Scripts\JiggleDualSlider.cs"
 "Assets\JigglePhysics\Scripts\PluginChrome.cs"

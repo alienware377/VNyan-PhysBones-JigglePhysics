@@ -13,8 +13,7 @@ namespace PhysBones
     // the bone browser. Built at runtime, so the .vnobj bundle did not need a rebuild.
     public partial class PhysBonePlugin
     {
-        const string UI_FILE = "physbones.ui.json";
-        const float SH_TOP = 58f;     // under the status line
+                const float SH_TOP = 58f;     // under the status line
         const float SH_HDR = 26f;
 
         static readonly string[] START_STEPS =
@@ -66,14 +65,15 @@ namespace PhysBones
                 }
             }
 
-            shCollapsed = ReadStartHereCollapsed();
+            // The guide folds with its title section now ("Start here"); the old show/hide button is gone.
+            shCollapsed = false;
             float P = 12f, W = wrt.rect.width, cw = W - 2f * P;
 
             shToggleBtn = MakeButton(window.transform, "SH_Toggle", "", P, SH_TOP, 118f, SH_HDR, OnStartHereClicked);
             shToggleText = shToggleBtn.GetComponentInChildren<Text>(true);
+            shToggleBtn.gameObject.SetActive(false);
 
-            // Between the guide button and Calm down.
-            MakeButton(window.transform, "SH_Find", "Find chains for me", P + 118f + 6f, SH_TOP, W - P - 150f - 6f - (P + 118f + 6f), SH_HDR, OnFindClicked);
+            MakeButton(window.transform, "SH_Find", "Find chains for me", P, SH_TOP, W - P - 150f - 6f - P, SH_HDR, OnFindClicked);
 
             Button calm = MakeButton(window.transform, "SH_Calm", "Calm down (reset)", W - P - 150f, SH_TOP, 150f, SH_HDR, OnCalmClicked);
             Image ci = calm.GetComponent<Image>();
@@ -103,9 +103,7 @@ namespace PhysBones
 
         void OnStartHereClicked()
         {
-            shCollapsed = !shCollapsed;
-            WriteStartHereCollapsed(shCollapsed);
-            Debug.Log("[PhysBones] start-here guide " + (shCollapsed ? "hidden" : "shown"));
+            // kept for the prefab clone; the guide folds with its section
             RelayoutTop();
         }
 
@@ -117,7 +115,6 @@ namespace PhysBones
             if (wrt == null) return;
             float P = 12f, W = wrt.rect.width, cw = W - 2f * P;
 
-            if (shToggleText != null) shToggleText.text = shCollapsed ? "Start here: show" : "Start here: hide";
 
             float y = SH_TOP + SH_HDR + 4f;
             bool steps = !shCollapsed;
@@ -145,50 +142,15 @@ namespace PhysBones
             }
 
             float newH = y - SH_TOP;
+            // Once the title sections exist they move everything below this strip (and the window) by
+            // themselves; before that, the first call makes room by shifting the rows under it.
+            if (sections != null && sections.IsBuilt) { sections.Refresh(); return; }
             float delta = newH - shBlockH;
             if (Mathf.Abs(delta) > 0.5f)
             {
                 MoveBelow(wrt, SH_TOP + shBlockH - 0.5f, delta);
-                wrt.sizeDelta = new Vector2(wrt.sizeDelta.x, wrt.sizeDelta.y + delta);
-                // The window is centred, so keep its top where it was.
-                wrt.anchoredPosition = new Vector2(wrt.anchoredPosition.x, wrt.anchoredPosition.y - delta * 0.5f);
-                Transform pk = window.transform.Find("Grp_Picker");
-                if (pk != null)
-                {
-                    RectTransform prt = pk as RectTransform;
-                    if (prt != null) prt.sizeDelta = new Vector2(prt.sizeDelta.x, prt.sizeDelta.y + delta);
-                    RectTransform sc = pk.Find("Grp_Scroll") as RectTransform;
-                    if (sc != null) sc.sizeDelta = new Vector2(sc.sizeDelta.x, sc.sizeDelta.y + delta);
-                }
-                Transform fp = window.transform.Find("Find_Panel");
-                if (fp != null)
-                {
-                    RectTransform frt = fp as RectTransform;
-                    if (frt != null) frt.sizeDelta = new Vector2(frt.sizeDelta.x, frt.sizeDelta.y + delta);
-                    RectTransform fsc = fp.Find("Find_Scroll") as RectTransform;
-                    if (fsc != null) fsc.sizeDelta = new Vector2(fsc.sizeDelta.x, fsc.sizeDelta.y + delta);
-                }
+                PluginChrome.GrowContent(wrt, delta);
                 shBlockH = newH;
-            }
-        }
-
-        // Changes the window's height by delta, keeps its top where it was, and lets the side panels
-        // (group picker, find chains) follow.
-        void GrowWindow(float delta)
-        {
-            RectTransform wrt = window.GetComponent<RectTransform>();
-            wrt.sizeDelta = new Vector2(wrt.sizeDelta.x, wrt.sizeDelta.y + delta);
-            wrt.anchoredPosition = new Vector2(wrt.anchoredPosition.x, wrt.anchoredPosition.y - delta * 0.5f);
-            string[] panels = { "Grp_Picker", "Find_Panel" };
-            string[] scrolls = { "Grp_Scroll", "Find_Scroll" };
-            for (int i = 0; i < panels.Length; i++)
-            {
-                Transform pk = window.transform.Find(panels[i]);
-                RectTransform prt = pk as RectTransform;
-                if (prt == null) continue;
-                prt.sizeDelta = new Vector2(prt.sizeDelta.x, prt.sizeDelta.y + delta);
-                RectTransform sc = pk.Find(scrolls[i]) as RectTransform;
-                if (sc != null) sc.sizeDelta = new Vector2(sc.sizeDelta.x, sc.sizeDelta.y + delta);
             }
         }
 
@@ -231,33 +193,8 @@ namespace PhysBones
             }
         }
 
-        // ----- remembering that the guide was folded -----
-
-        static string UiFilePath() { return Path.Combine(Application.persistentDataPath, UI_FILE); }
-
-        bool ReadStartHereCollapsed()
-        {
-            try
-            {
-                string f = UiFilePath();
-                if (!File.Exists(f)) return false;
-                Dictionary<string, bool> d = JsonConvert.DeserializeObject<Dictionary<string, bool>>(File.ReadAllText(f));
-                bool v;
-                return d != null && d.TryGetValue("startHereCollapsed", out v) && v;
-            }
-            catch { return false; }
-        }
-
-        void WriteStartHereCollapsed(bool collapsed)
-        {
-            try
-            {
-                Dictionary<string, bool> d = new Dictionary<string, bool>();
-                d["startHereCollapsed"] = collapsed;
-                File.WriteAllText(UiFilePath(), JsonConvert.SerializeObject(d, Formatting.Indented));
-            }
-            catch (Exception e) { Debug.LogWarning("[PhysBones] could not remember the guide state: " + e.Message); }
-        }
+        // The open sections are remembered by the title sections (physbones.sections.txt).
+        const string SECTIONS_FILE = "physbones.sections.txt";
 
         // ----- Calm down -----
 
@@ -405,6 +342,9 @@ namespace PhysBones
 
             GameObject tg = (GameObject)Instantiate(limitToggle.gameObject);
             tg.name = "Body_Allow";
+            // The main window already has its "?" chip on the box this was copied from; this one gets its own.
+            Transform oldChip = tg.transform.Find("Chip");
+            if (oldChip != null) DestroyImmediate(oldChip.gameObject);
             PlaceAt(tg, boneWindow.transform, 12f, 82f, 336f, 22f);
             Toggle t = tg.GetComponent<Toggle>();
             t.onValueChanged = new Toggle.ToggleEvent();

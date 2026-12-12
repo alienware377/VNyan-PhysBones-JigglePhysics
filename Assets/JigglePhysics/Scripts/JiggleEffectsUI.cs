@@ -176,12 +176,10 @@ namespace JigglePhysics
             fxStyle = tmpl;
             RectTransform wrt = window.GetComponent<RectTransform>();
 
-            fxPanel = new GameObject("Fx_Panel", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
-            fxPanelRT = PlaceAt(fxPanel, window.transform, -(FX_W + 8f), 0f, FX_W, wrt.rect.height);
-            Image pimg = fxPanel.GetComponent<Image>();
-            Image wimg = window.GetComponent<Image>();
-            if (wimg != null) { pimg.sprite = wimg.sprite; pimg.type = wimg.type; }
-            pimg.color = new Color(0.12f, 0.13f, 0.16f, 1f);
+            // Beside the window on the side that has room, as tall as the window, never past the screen.
+            fxPanelRT = PluginChrome.SidePanel(wrt, "Fx_Panel", FX_W, 520f);
+            fxPanel = fxPanelRT.gameObject;
+            fxPanel.GetComponent<Image>().color = new Color(0.12f, 0.13f, 0.16f, 1f);
 
             float titleW = FX_W - FX_PAD - PluginChrome.XInset - PluginChrome.XSize - 4f;
             MakeLabel(fxPanel.transform, "Fx_Title", "Extra effects", FX_PAD, 10f, titleW, 20f, 14, TextAnchor.MiddleLeft, FontStyle.Bold);
@@ -194,7 +192,7 @@ namespace JigglePhysics
 
             float top = 86f;
             fxCW = FX_W - 2f * FX_PAD - FX_BAR - 4f;
-            MakeFxScroll(top, FX_W - 2f * FX_PAD, wrt.rect.height - top - FX_PAD);
+            MakeFxScroll(top, FX_W - 2f * FX_PAD, Mathf.Max(520f, wrt.rect.height) - top - FX_PAD);
 
             BuildFxSections();
             FxRelayout();
@@ -594,6 +592,15 @@ namespace JigglePhysics
             return l;
         }
 
+        // A light inside an effect ("shakes.small.on") only counts while the effect's own light ("shakes.on") is on:
+        // otherwise it is dimmed, so it does not look like it is doing something.
+        bool FxLightUsable(string path)
+        {
+            string[] p = FxParts(path);
+            if (p.Length < 3 || p[p.Length - 1] != "on") return true;
+            return FxBool(p[0] + ".on");
+        }
+
         static void SetLight(FxLight l, bool on, bool usable)
         {
             if (l == null) return;
@@ -677,13 +684,25 @@ namespace JigglePhysics
                 b.text.rectTransform.sizeDelta = new Vector2(bw - 36f, th);
                 b.rt.sizeDelta = new Vector2(bw, bh);
 
+                // Below the row or heading it explains, so neither it nor the heading above is covered; above it
+                // only when there is no room below.
+                RectTransform ctl = chip.parent as RectTransform;
+                // a slider's whole row (its label and number too), not just the track
+                if (ctl != null && ctl.parent != null && ctl.parent.name.StartsWith("Fx_Row_")) ctl = (RectTransform)ctl.parent;
+                Vector3[] cc = new Vector3[4];
+                (ctl != null ? ctl : chip).GetWorldCorners(cc);
+                Vector3 ca = root.InverseTransformPoint(cc[0]), cb = root.InverseTransformPoint(cc[2]);
                 Vector3 p = root.InverseTransformPoint(chip.position);
                 Rect rr = root.rect;
-                float cx = p.x - rr.xMin, cy = rr.yMax - p.y;
+                float cx = p.x - rr.xMin;
+                float ctlTop = rr.yMax - cb.y, ctlBottom = rr.yMax - ca.y;
                 float bx = Mathf.Clamp(cx - bw + 20f, 4f, Mathf.Max(4f, rr.width - bw - 4f));
-                float by = cy - bh - 6f;
-                if (by < 4f) by = cy + 16f;
-                by = Mathf.Min(by, Mathf.Max(4f, rr.height - bh - 4f));
+                float by = ctlBottom + 4f;
+                if (by + bh > rr.height - 4f)
+                {
+                    by = ctlTop - bh - 4f;
+                    if (by < 4f) by = Mathf.Max(4f, rr.height - bh - 4f);
+                }
                 b.rt.anchoredPosition = new Vector2(bx, -by);
                 b.go.SetActive(true);
                 b.go.transform.SetAsLastSibling();
@@ -750,11 +769,11 @@ namespace JigglePhysics
         void FitFxPanel(bool force)
         {
             if (fxPanelRT == null || window == null) return;
-            RectTransform wrt = window.GetComponent<RectTransform>();
-            float h = Mathf.Max(520f, wrt.rect.height);
+            // The height and the side come from the panel's own follower (PluginChrome.SidePanel); the scroll area
+            // stretches with it. Only the rows need laying out again when the height changed.
+            float h = fxPanelRT.rect.height;
             if (!force && Mathf.Abs(h - fxLastH) < 0.5f) return;
             fxLastH = h;
-            fxPanelRT.sizeDelta = new Vector2(FX_W, h);
             FxRelayout();
         }
 
@@ -912,7 +931,7 @@ namespace JigglePhysics
                     }
                     else if (c.kind == 'b')
                     {
-                        SetLight(c.light, has && FxBool(c.path), has);
+                        SetLight(c.light, has && FxBool(c.path), has && FxLightUsable(c.path));
                     }
                     else if (c.kind == 'r')
                     {
@@ -990,7 +1009,7 @@ namespace JigglePhysics
                     fxNextRefresh = Time.unscaledTime + 0.2f;
                     bool has = selected != null;
                     for (int i = 0; i < fxCtls.Count; i++)
-                        if (fxCtls[i].kind == 'b') SetLight(fxCtls[i].light, has && FxBool(fxCtls[i].path), has);
+                        if (fxCtls[i].kind == 'b') SetLight(fxCtls[i].light, has && FxBool(fxCtls[i].path), has && FxLightUsable(fxCtls[i].path));
                     RefreshFxNotes();
                     RefreshFxInfo();
                 }

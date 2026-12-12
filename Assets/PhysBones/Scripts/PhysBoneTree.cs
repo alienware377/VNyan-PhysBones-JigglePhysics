@@ -230,8 +230,7 @@ namespace PhysBones
 
             treeContent.sizeDelta = new Vector2(0f, y);
             float h = Mathf.Min(TREE_MAX_H, y + 8f);
-            RectTransform prt = treePanel.GetComponent<RectTransform>();
-            prt.sizeDelta = new Vector2(treeW, h);
+            h = PlaceTreePanel(h);
 
             // Keep the scroll where it was (opening or shutting a folder), or show the selection.
             float view = h - 8f;
@@ -239,6 +238,34 @@ namespace PhysBones
             float want = keepY;
             if (scrollToSelection && selY >= 0f) want = Mathf.Max(0f, selY - view * 0.4f);
             treeContent.anchoredPosition = new Vector2(0f, Mathf.Clamp(want, 0f, maxY));
+        }
+
+        // The list opens right under the picker box wherever the box is now (the window scrolls and folds), as tall
+        // as fits in what the window shows: above the box when there is more room there. Returns its height.
+        float PlaceTreePanel(float wanted)
+        {
+            RectTransform wrt = window.GetComponent<RectTransform>();
+            RectTransform drt = chainDropdown.GetComponent<RectTransform>();
+            RectTransform prt = treePanel.GetComponent<RectTransform>();
+            float l, t, r, b;
+            BoxInPanel(wrt, drt, out l, out t, out r, out b);
+            treeW = r - l;
+            float shown = wrt.rect.height;
+            float below = shown - (b + 2f) - 6f;
+            float above = t - 2f - SH_TOP - 4f;
+            float h = wanted, top = b + 2f;
+            if (below < wanted && above > below)
+            {
+                h = Mathf.Min(wanted, Mathf.Max(80f, above));
+                top = Mathf.Max(SH_TOP + 2f, t - 2f - h);
+            }
+            else h = Mathf.Min(wanted, Mathf.Max(80f, below));
+            prt.anchorMin = new Vector2(0f, 1f);
+            prt.anchorMax = new Vector2(0f, 1f);
+            prt.pivot = new Vector2(0f, 1f);
+            prt.sizeDelta = new Vector2(treeW, h);
+            prt.anchoredPosition = new Vector2(l, -top);
+            return h;
         }
 
         GameObject TreeRow(float y, float w, bool highlighted)
@@ -281,12 +308,14 @@ namespace PhysBones
 
         void PickGroup(ChainGroupConfig g)
         {
+            userPickedChain = true;
             CloseTree();
             SelectGroupEdit(g);
         }
 
         void PickChain(ChainConfig b)
         {
+            userPickedChain = true;
             CloseTree();
             int i = config.chains.IndexOf(b);
             if (i >= 0) SelectChain(i);

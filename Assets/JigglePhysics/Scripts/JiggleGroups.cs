@@ -198,12 +198,9 @@ namespace JigglePhysics
 
         void BuildPicker(float windowW, float height)
         {
-            picker = new GameObject("Grp_Picker", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
-            PlaceAt(picker, window.transform, windowW + 8f, 0f, GRP_PICKER_W, height);
-            Image pimg = picker.GetComponent<Image>();
-            Image wimg = window.GetComponent<Image>();
-            if (wimg != null) { pimg.sprite = wimg.sprite; pimg.type = wimg.type; pimg.color = wimg.color; }
-            else pimg.color = new Color(0.13f, 0.13f, 0.15f, 0.96f);
+            // Beside the window on the side with room, as tall as the window, never past the screen.
+            picker = PluginChrome.SidePanel(window.GetComponent<RectTransform>(), "Grp_Picker", GRP_PICKER_W, 420f).gameObject;
+            height = Mathf.Max(height, 420f);
 
             float P = 12f;
             float cw = GRP_PICKER_W - 2f * P;
@@ -224,6 +221,7 @@ namespace JigglePhysics
 
             GameObject sc = new GameObject("Grp_Scroll", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(ScrollRect));
             PlaceAt(sc, picker.transform, P, y, cw, height - y - P);
+            PluginChrome.Stretch(sc.GetComponent<RectTransform>(), P, y, P, P);
             sc.GetComponent<Image>().color = new Color(0f, 0f, 0f, 0.25f);
 
             GameObject vp = new GameObject("Viewport", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(RectMask2D));

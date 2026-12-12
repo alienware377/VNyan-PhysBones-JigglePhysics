@@ -59,6 +59,10 @@ namespace JigglePhysics
 
         // ----- UI state -----
         GameObject window;
+        // title sections, scroll cap and "?" chips of the main window (SetupChrome)
+        PluginChrome.TitleTree sections;
+        PluginChrome.HelpChips mainHelp;
+        readonly List<PluginChrome.HelpChips> sideHelp = new List<PluginChrome.HelpChips>();
         Dropdown boneDropdown;
         Toggle enabledToggle;
         Toggle limitToggle;
@@ -91,6 +95,7 @@ namespace JigglePhysics
             LoadConfig();
             SetupWindow();
             SetupBoneBrowser();
+            FinishHelp();
             // "Update vX" button left of the window's X when a newer release is out; the title
             // moves to the left to make room for it.
             if (window != null)
@@ -243,6 +248,9 @@ namespace JigglePhysics
             // Last, so the X sits above the runtime-built UI.
             try { SetupCloseX(); }
             catch (Exception e) { Debug.LogWarning("[Jiggle] close button failed: " + e); }
+            // After everything is built: the height cap with its scroll bar, the fold-out sections, the "?" chips.
+            try { SetupChrome(); }
+            catch (Exception e) { Debug.LogWarning("[Jiggle] window sections failed: " + e); }
             window.SetActive(false);
         }
 
@@ -257,7 +265,61 @@ namespace JigglePhysics
             // After the window's own X, so the panel is seen as part of it and keeps its place.
             if (fxPanelRT != null) PluginChrome.EnsureCloseX(fxPanelRT, CloseFxPanel, uiFont);
             PluginChrome.HideOtherClose(wrt, "Button_Close");
-            PluginChrome.AddBackupButtons(window, "Jiggle", BackupPaths(), SaveConfig);
+            PluginChrome.AddBackupButtons(window, "Jiggle", BackupPaths(), SaveConfig, SetStatus);
+        }
+
+        // Everything below the title bar and the status line scrolls when the window would be taller than the
+        // screen; the rows are folded into sections (see PluginChrome.cs: CapWindow, TitleTree, HelpChips).
+        void SetupChrome()
+        {
+            RectTransform wrt = window.GetComponent<RectTransform>();
+            if (wrt == null) return;
+            PluginChrome.CapOptions o = new PluginChrome.CapOptions();
+            o.HeaderHeight = SH_TOP;
+            o.Pinned = new string[] { "Title", "Label_Status" };
+            o.Keep = new string[] { "Tree_Panel", "Tree_Blocker", "Grp_Picker", "Fx_Panel" };
+            PluginChrome.CapWindow(wrt, o);
+
+            sections = new PluginChrome.TitleTree(wrt, "[Jiggle] ", SECTIONS_FILE, uiFont);
+            sections.Add("start", "Start here", "SH_Calm", true)
+                .Add("bone", "Bone settings", "Lbl_Bone", false)
+                .Add("save", "Bones and saving", "Button_Bones", false)
+                .Add("colliders", "Colliders", "Button_ImportColliders", false)
+                .Add("fx", "Extra effects", "Fx_Open", false)
+                .Add("groups", "Copy / paste and groups", "Grp_Clip", false)
+                .Hide("SH_Toggle", "Fx_Divider", "Grp_Divider", "Grp_Title");
+            sections.Build();
+
+            Dictionary<string, string> tips = BuildTips();
+            mainHelp = PluginChrome.HelpChips.Attach(wrt, "[Jiggle] ", uiFont, tips);
+            mainHelp.AddAll();
+            Transform wb = PluginChrome.FindDeep(wrt, "SH_WarnBtn");
+            if (wb != null) mainHelp.Add((RectTransform)wb, "SH_WarnBtn");
+            sideHelp.Clear();
+            RectTransform pk = picker != null ? picker.GetComponent<RectTransform>() : null;
+            if (pk != null) { PluginChrome.HelpChips ph = PluginChrome.HelpChips.Attach(pk, "[Jiggle] ", uiFont, tips); ph.AddAll(); sideHelp.Add(ph); }
+            mainHelp.Report();
+        }
+
+        // After the bone browser exists (it is made after the main window): its "?" chips, then the one summary of
+        // texts that no control used. The Extra effects panel has its own chips and its own texts.
+        void FinishHelp()
+        {
+            try
+            {
+                Dictionary<string, string> tips = BuildTips();
+                if (boneWindow != null)
+                {
+                    PluginChrome.HelpChips bh = PluginChrome.HelpChips.Attach(boneWindow.GetComponent<RectTransform>(), "[Jiggle] ", uiFont, tips);
+                    bh.AddAll();
+                    sideHelp.Add(bh);
+                }
+                if (mainHelp == null) return;
+                List<PluginChrome.HelpChips> all = new List<PluginChrome.HelpChips>(sideHelp);
+                all.Add(mainHelp);
+                PluginChrome.LogUnusedTips("[Jiggle] ", tips, all, null);
+            }
+            catch (Exception e) { Debug.LogWarning("[Jiggle] help summary failed: " + e.Message); }
         }
 
         // The file Save writes: what Back up copies and Restore puts back.
@@ -775,8 +837,25 @@ namespace JigglePhysics
             catch (Exception e) { Debug.LogWarning("[Jiggle] bone browser close button failed: " + e); }
             try { SetupBodyPickUI(brt); }
             catch (Exception e) { Debug.LogWarning("[Jiggle] bone browser body-bone box failed: " + e); }
+            try { FitBoneBrowserLayout(brt); }
+            catch (Exception e) { Debug.LogWarning("[Jiggle] bone browser height failed: " + e); }
 
             boneWindow.SetActive(false);
+        }
+
+        float boneFullHeight;
+
+        // The list follows the window's height, so the window can be made shorter than its built size.
+        void FitBoneBrowserLayout(RectTransform brt)
+        {
+            RectTransform sv = FindIn<RectTransform>(boneWindow, "BoneScrollView");
+            if (sv != null && brt != null)
+            {
+                float l, st, r, b;
+                BoxInPanel(brt, sv, out l, out st, out r, out b);
+                PluginChrome.Stretch(sv, l, st, brt.rect.width - r, 12f);
+            }
+            boneFullHeight = brt != null ? brt.rect.height : 0f;
         }
 
         void OnBonesClicked()
@@ -792,6 +871,7 @@ namespace JigglePhysics
             if (show)
             {
                 boneWindow.transform.SetAsLastSibling();
+                if (boneFullHeight > 0f) PluginChrome.FitToCanvas(boneWindow.GetComponent<RectTransform>(), boneFullHeight, 24f);
                 EnsureAvatar();
                 RebuildBoneTree();
             }

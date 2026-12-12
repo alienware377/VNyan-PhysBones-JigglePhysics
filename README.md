@@ -165,7 +165,12 @@ Copy `config/physbones.example.json` for a fuller starting point.
 
 ### Live tuning window
 
-Click **VRChat PhysBones** in the Plugins panel to open the draggable tuning window:
+Click **VRChat PhysBones** in the Plugins panel to open the draggable tuning window. It is never taller than
+your screen: what does not fit scrolls (slim bar at the right, or the mouse wheel anywhere over the window),
+and the title bar and status line stay in view. The controls sit in fold-out sections (**[+]** opens,
+**[-]** closes; only Start here is open the first time, and the window remembers what you opened).
+Every button, tick box, slider and section heading has a small **?** that explains it. The Find chains,
+group picker and bone browser panels open beside the window on whichever side has room.
 
 - **Chain** picker: which chain the sliders edit, as a folder tree of your groups (pick a whole
   group to edit all its chains at once).
@@ -205,10 +210,10 @@ like hair, tails, skirts, ears, breasts or cloth. English and Japanese names bot
 
 ### Gentle wind
 
-Open **Gentle wind** (below the colliders). It starts closed and off.
+Open **Gentle wind** (below the colliders). The section starts closed and the wind starts off.
 
 - **Wind on:** switches the breeze on or off. It fades in and out over about a second and a half.
-- **Strength:** 0 to 1 (0.3 when first switched on). 1.0 pushes about 2.5 times as hard as full gravity.
+- **Strength:** 0 to 1 (0.3 when first switched on). 1.0 pushes about as hard as three quarters of gravity, still a breeze.
 - **Direction:** an angle around the model. 0 = from the front, 90 = from the model's right,
   180 = from behind, 270 = from its left. The wind turns with the model.
 - **Gustiness:** how much strength and direction drift over time. The drift is smooth, never twitchy.
@@ -312,7 +317,7 @@ default `0.65`/`1.6`), `scaleSpeed` (how fast scale eases, default `14`). Groups
 
 ### Tuning window
 
-Click **Jiggle Physics**: `Weight`, `Bounce`, `Stiffness`, `Damping`, `Pull`, `Bra Angle`,
+Click **Jiggle Physics** (a window that scrolls and has fold-out sections with **?** help, like the PhysBones one): `Weight`, `Bounce`, `Stiffness`, `Damping`, `Pull`, `Bra Angle`,
 `Stretch`, `Squish` and `Radius` sliders, which all apply instantly, plus the bra limiter and
 self-collision ticks and the [copy, paste and groups](#copy-paste-and-groups) section.
 **Save** writes to AppData. Turning the plugin off fully restores the original rotation **and scale**.

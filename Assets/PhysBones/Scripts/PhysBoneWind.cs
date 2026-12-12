@@ -13,8 +13,9 @@ namespace PhysBones
     public partial class PhysBonePlugin
     {
         // Wind strength 1.0 is this many metres per second squared (gravity at 1.0 is 9.8).
-        // Strength 0.3 sways ordinary hair by a few degrees, which is what "gentle" means here.
-        const float WIND_ACCEL = 25f;
+        // It was 25 and the top of the slider threw twin tails sideways; 8 keeps even full strength a
+        // breeze (gusts can add up to a third on top), and 0.3 is a faint sway.
+        const float WIND_ACCEL = 8f;
         // Seconds to fade fully in or out when the wind is switched.
         const float WIND_FADE = 1.5f;
 
@@ -26,11 +27,6 @@ namespace PhysBones
         bool windErrorLogged;
 
         bool windUiReady;
-        bool windOpen;          // the section starts folded, like the other sections in these windows
-        float windBodyH;
-        Button windHeaderBtn;
-        Text windHeaderText;
-        readonly List<GameObject> windBody = new List<GameObject>();
         Toggle windOnToggle, windIgnoreToggle;
         Slider windStrengthSlider, windDirectionSlider, windGustSlider;
         Text windStrengthVal, windDirectionVal, windGustVal, windIgnoreLabel;
@@ -119,17 +115,8 @@ namespace PhysBones
             float y = wrt.rect.height - 4f;
             Transform root = window.transform;
 
-            GameObject line = new GameObject("Wind_Divider", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
-            PlaceAt(line, root, P, y, cw, 1f);
-            line.GetComponent<Image>().color = new Color(1f, 1f, 1f, 0.18f);
-            line.GetComponent<Image>().raycastTarget = false;
+            // The heading and its fold come from the title sections ("Gentle wind"); the rows are all built open.
             y += 6f;
-            y += 6f;
-            windHeaderBtn = MakeButton(root, "Wind_Header", "", P, y, cw, 26f, OnWindFoldClicked);
-            windHeaderText = windHeaderBtn.GetComponentInChildren<Text>(true);
-            y += 32f;
-            float headerBottom = y;
-            int firstBody = root.childCount;
             Text hint = MakeLabel(root, "Wind_Hint",
                 "A soft breeze that moves hair, skirts and tails a little. Turn it on and watch your model. It is off until you tick it.",
                 P, y, cw, 30f, 11, TextAnchor.UpperLeft, FontStyle.Italic);
@@ -161,41 +148,16 @@ namespace PhysBones
             windIgnoreToggle.onValueChanged.AddListener(OnWindIgnoreToggled);
             y += 28f;
 
-            // Only the header counts toward the window's height while the section is folded.
-            windBodyH = y - headerBottom;
-            for (int i = firstBody; i < root.childCount; i++) windBody.Add(root.GetChild(i).gameObject);
-            for (int i = 0; i < windBody.Count; i++) windBody[i].SetActive(false);
-            windOpen = false;
-            wrt.sizeDelta = new Vector2(wrt.sizeDelta.x, wrt.sizeDelta.y + (headerBottom + P - wrt.rect.height));
+            wrt.sizeDelta = new Vector2(wrt.sizeDelta.x, wrt.sizeDelta.y + (y + P - wrt.rect.height));
             windUiReady = true;
             RefreshWindUI();
         }
 
-        void OnWindFoldClicked()
-        {
-            SetWindOpen(!windOpen);
-        }
-
-        // Opens or folds the section and moves everything under it, and the window's bottom edge, to match.
-        void SetWindOpen(bool open)
-        {
-            if (!windUiReady || open == windOpen) return;
-            windOpen = open;
-            float delta = open ? windBodyH : -windBodyH;
-            for (int i = 0; i < windBody.Count; i++) if (windBody[i] != null) windBody[i].SetActive(open);
-            RectTransform wrt = window.GetComponent<RectTransform>();
-            // Everything below the header moves, except the section's own rows.
-            float headerTop = -windHeaderBtn.GetComponent<RectTransform>().anchoredPosition.y;
-            MoveBelow(wrt, headerTop + 28f, delta, "Wind_");
-            GrowWindow(delta);
-            UpdateWindHeader();
-        }
-
         void UpdateWindHeader()
         {
-            if (windHeaderText == null) return;
+            if (sections == null) return;
             WindSettings w = WindRead();
-            windHeaderText.text = (windOpen ? "[-] " : "[+] ") + "Gentle wind: " + (w.enabled ? "on" : "off");
+            sections.SetTitle("wind", "Gentle wind: " + (w.enabled ? "on" : "off"));
         }
 
         // A copy of the window's own tick box with its own label and no inherited clicks.

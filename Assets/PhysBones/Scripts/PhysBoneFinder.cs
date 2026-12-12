@@ -27,6 +27,7 @@ namespace PhysBones
         // "Already set up" lines, in the order found: label -> number of chains.
         readonly List<string> findDoneOrder = new List<string>();
         readonly Dictionary<string, int> findDoneCount = new Dictionary<string, int>();
+        readonly Dictionary<string, string> findDoneType = new Dictionary<string, string>();
 
         GameObject finderPanel;
         Text finderTitle, finderSub, finderAddText;
@@ -42,12 +43,9 @@ namespace PhysBones
             if (wrt == null) return;
             float W = wrt.rect.width, H = wrt.rect.height;
 
-            finderPanel = new GameObject("Find_Panel", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
-            PlaceAt(finderPanel, window.transform, W + 8f, 0f, FIND_PANEL_W, H);
-            Image pimg = finderPanel.GetComponent<Image>();
-            Image wimg = window.GetComponent<Image>();
-            if (wimg != null) { pimg.sprite = wimg.sprite; pimg.type = wimg.type; pimg.color = wimg.color; }
-            else pimg.color = new Color(0.13f, 0.13f, 0.15f, 0.96f);
+            // Beside the window on the side with room, as tall as the window, never past the screen.
+            H = Mathf.Max(H, 420f);
+            finderPanel = PluginChrome.SidePanel(wrt, "Find_Panel", FIND_PANEL_W, 420f).gameObject;
 
             float P = 12f, cw = FIND_PANEL_W - 2f * P;
             float y = 10f;
@@ -67,6 +65,7 @@ namespace PhysBones
 
             GameObject sc = new GameObject("Find_Scroll", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(ScrollRect));
             PlaceAt(sc, finderPanel.transform, P, y, cw, H - y - P);
+            PluginChrome.Stretch(sc.GetComponent<RectTransform>(), P, y, P, P);
             sc.GetComponent<Image>().color = new Color(0f, 0f, 0f, 0.25f);
 
             GameObject vp = new GameObject("Viewport", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(RectMask2D));
@@ -140,6 +139,7 @@ namespace PhysBones
             findRows.Clear();
             findDoneOrder.Clear();
             findDoneCount.Clear();
+            findDoneType.Clear();
 
             List<ExistingRoot> existing = new List<ExistingRoot>();
             if (config != null && config.chains != null)
@@ -224,7 +224,7 @@ namespace PhysBones
             {
                 string line = label;
                 int n;
-                if (!findDoneCount.TryGetValue(line, out n)) findDoneOrder.Add(line);
+                if (!findDoneCount.TryGetValue(line, out n)) { findDoneOrder.Add(line); findDoneType[line] = type; }
                 findDoneCount[line] = n + 1;
                 return;
             }
@@ -395,6 +395,39 @@ namespace PhysBones
         // ----- the checklist -----
 
         const float FIND_ROW_H = 24f;
+        const float FIND_HEAD_H = 22f;
+        static readonly string[] FIND_KINDS = { "hair", "tail", "ears", "skirt", "breast", "cloth" };
+
+        // Which folds of the list are open (remembered in a small file).
+        PluginChrome.FoldMemory findFold;
+        PluginChrome.HelpChips findHelp;
+
+        static string KindTitle(string type)
+        {
+            string d = DefaultLabel(type);
+            return type == "cloth" ? "Cloth and ribbons" : d;
+        }
+
+        // A heading row that folds. Returns whether it is open.
+        bool FindHead(ref float y, float rowW, float indent, string id, string text, bool openByDefault, string tipKey)
+        {
+            if (findFold == null) findFold = new PluginChrome.FoldMemory("physbones.find.txt");
+            bool open = findFold.Get(id, openByDefault);
+            GameObject go = new GameObject("Find_Head", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(Button));
+            RectTransform rt = PlaceAt(go, finderContent, indent, y, rowW - indent, FIND_HEAD_H - 2f);
+            Image img = go.GetComponent<Image>();
+            img.color = new Color(1f, 1f, 1f, indent > 0f ? 0.05f : 0.10f);
+            Button b = go.GetComponent<Button>();
+            b.targetGraphic = img;
+            string key = id;
+            b.onClick.AddListener(delegate { findFold.Set(key, !findFold.Get(key, openByDefault)); RebuildFindRows(); });
+            Text t = MakeLabel(go.transform, "Text", (open ? "[-] " : "[+] ") + text, 6f, 0f, rowW - indent - 28f, FIND_HEAD_H - 2f, 12,
+                TextAnchor.MiddleLeft, FontStyle.Bold);
+            t.color = indent > 0f ? new Color(0.86f, 0.9f, 1f, 1f) : Color.white;
+            if (findHelp != null) findHelp.Add(rt, tipKey);
+            y += FIND_HEAD_H;
+            return open;
+        }
 
         void RebuildFindRows()
         {
@@ -419,35 +452,65 @@ namespace PhysBones
 
             float rowW = FIND_PANEL_W - 24f - 4f;
             float y = 0f;
-            for (int i = 0; i < findRows.Count; i++)
+
+            if (total > 0)
             {
-                FindRow row = findRows[i];
-                FindRow cap = row;
-                GameObject go = new GameObject("Row", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(Button));
-                PlaceAt(go, finderContent, 0f, y, rowW, FIND_ROW_H - 2f);
-                Button btn = go.GetComponent<Button>();
-                btn.targetGraphic = go.GetComponent<Image>();
-                btn.onClick.AddListener(delegate { cap.ticked = !cap.ticked; RefreshFindLabels(); });
-                go.GetComponent<Image>().color = row.ticked ? ROW_IN : ROW_OUT;
-                Text t = MakeLabel(go.transform, "Text", RowText(row), 6f, 0f, rowW - 8f, FIND_ROW_H - 2f, 12, TextAnchor.MiddleLeft, FontStyle.Normal);
-                t.color = new Color(0.9f, 0.92f, 1f, 1f);
-                y += FIND_ROW_H;
+                if (FindHead(ref y, rowW, 0f, "found", "Found (" + total + (total == 1 ? " chain)" : " chains)"), true, "Find_Found"))
+                {
+                    for (int k = 0; k < FIND_KINDS.Length; k++)
+                    {
+                        string kind = FIND_KINDS[k];
+                        int chainsOfKind = 0;
+                        foreach (FindRow r in findRows) if (r.type == kind) chainsOfKind += r.roots.Count;
+                        if (chainsOfKind == 0) continue;
+                        y += 2f;
+                        if (!FindHead(ref y, rowW, 10f, "found/" + kind, KindTitle(kind) + " (" + chainsOfKind + ")", true, "Find_Kind")) continue;
+                        for (int i = 0; i < findRows.Count; i++)
+                        {
+                            FindRow row = findRows[i];
+                            if (row.type != kind) continue;
+                            FindRow cap = row;
+                            GameObject go = new GameObject("Row", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(Button));
+                            PlaceAt(go, finderContent, 20f, y, rowW - 20f, FIND_ROW_H - 2f);
+                            Button btn = go.GetComponent<Button>();
+                            btn.targetGraphic = go.GetComponent<Image>();
+                            btn.onClick.AddListener(delegate { cap.ticked = !cap.ticked; RefreshFindLabels(); });
+                            go.GetComponent<Image>().color = row.ticked ? ROW_IN : ROW_OUT;
+                            Text t = MakeLabel(go.transform, "Text", RowText(row), 6f, 0f, rowW - 28f, FIND_ROW_H - 2f, 12, TextAnchor.MiddleLeft, FontStyle.Normal);
+                            t.color = new Color(0.9f, 0.92f, 1f, 1f);
+                            y += FIND_ROW_H;
+                        }
+                    }
+                }
+                y += 6f;
             }
 
             if (findDoneOrder.Count > 0)
             {
-                y += 6f;
-                Text head = MakeLabel(finderContent, "Done_Head", "Already set up (left alone)", 4f, y, rowW, 18f, 12, TextAnchor.MiddleLeft, FontStyle.Bold);
-                head.color = new Color(0.72f, 0.76f, 0.84f, 1f);
-                y += 20f;
-                for (int i = 0; i < findDoneOrder.Count; i++)
+                int doneChains = 0;
+                foreach (KeyValuePair<string, int> kv in findDoneCount) doneChains += kv.Value;
+                if (FindHead(ref y, rowW, 0f, "done", "Already set up (" + doneChains + (doneChains == 1 ? " chain)" : " chains)"), false, "Find_Done"))
                 {
-                    string label = findDoneOrder[i];
-                    int n = findDoneCount[label];
-                    Text d = MakeLabel(finderContent, "Done_Row", label + "  (" + n + (n == 1 ? " chain)" : " chains)"), 10f, y, rowW - 10f, 18f, 12,
-                        TextAnchor.MiddleLeft, FontStyle.Normal);
-                    d.color = new Color(0.62f, 0.66f, 0.74f, 1f);
-                    y += 20f;
+                    for (int k = 0; k < FIND_KINDS.Length; k++)
+                    {
+                        string kind = FIND_KINDS[k];
+                        int chainsOfKind = 0;
+                        for (int i = 0; i < findDoneOrder.Count; i++)
+                            if (findDoneType[findDoneOrder[i]] == kind) chainsOfKind += findDoneCount[findDoneOrder[i]];
+                        if (chainsOfKind == 0) continue;
+                        y += 2f;
+                        if (!FindHead(ref y, rowW, 10f, "done/" + kind, KindTitle(kind) + " (" + chainsOfKind + ")", true, "Find_Kind")) continue;
+                        for (int i = 0; i < findDoneOrder.Count; i++)
+                        {
+                            string label = findDoneOrder[i];
+                            if (findDoneType[label] != kind) continue;
+                            int n = findDoneCount[label];
+                            Text d = MakeLabel(finderContent, "Done_Row", label + "  (" + n + (n == 1 ? " chain)" : " chains)"), 24f, y, rowW - 24f, 18f, 12,
+                                TextAnchor.MiddleLeft, FontStyle.Normal);
+                            d.color = new Color(0.62f, 0.66f, 0.74f, 1f);
+                            y += 20f;
+                        }
+                    }
                 }
             }
 

@@ -223,9 +223,14 @@ namespace JigglePhysics
             string b = Format != null ? Format(hi) : hi.ToString("0.00");
             txtLo.text = a;
             txtHi.text = b;
-            // The low value ends at its marker, the high value starts at its marker.
-            Label(txtLo, Mathf.Max(80f, xl + HANDLE_W * 0.5f), -2f, true);
-            Label(txtHi, Mathf.Min(W - 80f, xh - HANDLE_W * 0.5f), -2f, false);
+            // The low value ends at its marker, the high value starts at its marker; when the markers are close
+            // the high value moves right so the two never print over each other.
+            float wLo = Mathf.Max(20f, txtLo.preferredWidth), wHi = Mathf.Max(20f, txtHi.preferredWidth);
+            float loRight = Mathf.Max(wLo, xl + HANDLE_W * 0.5f);
+            float hiLeft = Mathf.Max(xh - HANDLE_W * 0.5f, loRight + 8f);
+            if (hiLeft + wHi > W) { hiLeft = Mathf.Max(loRight + 8f, W - wHi); loRight = Mathf.Min(loRight, hiLeft - 8f); loRight = Mathf.Max(loRight, wLo); }
+            Label(txtLo, loRight, -2f, true);
+            Label(txtHi, hiLeft, -2f, false);
             Color c = Interactable ? Color.white : new Color(1f, 1f, 1f, 0.5f);
             imgLo.color = new Color(c.r, c.g, c.b, imgLo.color.a);
             imgHi.color = new Color(c.r, c.g, c.b, imgHi.color.a);

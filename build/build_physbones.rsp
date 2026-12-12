@@ -28,4 +28,5 @@
 "Assets\PhysBones\Scripts\PhysBoneStartHere.cs"
 "Assets\PhysBones\Scripts\PhysBoneWind.cs"
 "Assets\PhysBones\Scripts\PhysBoneFinder.cs"
+"Assets\PhysBones\Scripts\PhysBoneTips.cs"
 "Assets\PhysBones\Scripts\PluginChrome.cs"
