@@ -644,7 +644,7 @@ namespace JigglePhysics
             for (int i = 0; i < fxBubbles.Count; i++) if (fxBubbles[i].root == root) return fxBubbles[i];
             FxBubble b = new FxBubble();
             b.root = root;
-            b.go = new GameObject("Fx_Bubble", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+            b.go = new GameObject("Help_Bubble", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
             b.rt = PlaceAt(b.go, root, 0f, 0f, 320f, 60f);
             b.go.GetComponent<Image>().color = new Color(0.07f, 0.08f, 0.13f, 0.98f);
             b.text = MakeLabel(b.rt, "Text", "", 8f, 6f, 292f, 40f, 12, TextAnchor.UpperLeft, FontStyle.Normal);
@@ -700,6 +700,7 @@ namespace JigglePhysics
                 b.rt.anchoredPosition = PluginChrome.BubbleSpot(root, ctlTop, ctlBottom, cx, bw, bh);
                 b.go.SetActive(true);
                 b.go.transform.SetAsLastSibling();
+                PluginChrome.CloseOtherBubbles(b.go.transform);
                 b.shownAt = Time.unscaledTime;
                 b.leftAt = Time.unscaledTime;
             }
