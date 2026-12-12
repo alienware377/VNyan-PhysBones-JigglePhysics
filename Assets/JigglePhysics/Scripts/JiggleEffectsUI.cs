@@ -672,8 +672,11 @@ namespace JigglePhysics
         {
             try
             {
+                PluginChrome.RaiseWindowOf(chip);   // pressing a ? brings its window to the front
                 FxBubble b = BubbleFor(root);
                 if (b.go.activeSelf && b.key == key) { b.go.SetActive(false); b.key = ""; return; }
+                // the bubble was moved up above the windows the last time: back under its panel to place it
+                if (b.rt.parent != root) b.rt.SetParent(root, false);
                 string txt;
                 if (!fxTips.TryGetValue(key, out txt)) txt = "No explanation written yet for " + key + ".";
                 b.key = key;
@@ -700,6 +703,7 @@ namespace JigglePhysics
                 b.rt.anchoredPosition = PluginChrome.BubbleSpot(root, ctlTop, ctlBottom, cx, bw, bh);
                 b.go.SetActive(true);
                 b.go.transform.SetAsLastSibling();
+                PluginChrome.KeepBubbleOnTop(b.rt, chip);   // drawn on top of every window, closes with its window
                 PluginChrome.CloseOtherBubbles(b.go.transform);
                 b.shownAt = Time.unscaledTime;
                 b.leftAt = Time.unscaledTime;
