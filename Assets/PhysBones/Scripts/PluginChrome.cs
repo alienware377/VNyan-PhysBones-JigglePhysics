@@ -1388,8 +1388,8 @@ namespace PhysBones
             public float Margin = 24f;
             /// <summary>The window is never made shorter than this just because the canvas is small.</summary>
             public float MinHeight = 200f;
-            /// <summary>Default height of the window as a share of the canvas height (the owner wants about half the screen).</summary>
-            public float HeightFraction = 0.55f;
+            /// <summary>Default height of the window as a share of the canvas height (the owner wants about three quarters of the screen).</summary>
+            public float HeightFraction = 0.75f;
             /// <summary>The default height is never below this (canvas units), unless the canvas is smaller than this plus the margin.</summary>
             public float HeightFloor = 420f;
             /// <summary>Per-window override of the default height in canvas units; 0 = use HeightFraction and HeightFloor. Still never above canvas minus Margin.</summary>

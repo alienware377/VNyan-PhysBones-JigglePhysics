@@ -165,8 +165,8 @@ Copy `config/physbones.example.json` for a fuller starting point.
 
 ### Live tuning window
 
-Click **VRChat PhysBones** in the Plugins panel to open the draggable tuning window. It is about half as tall
-as your screen, like VNyan's own Plugins list: what does not fit scrolls (slim bar at the right, or the mouse wheel
+Click **VRChat PhysBones** in the Plugins panel to open the draggable tuning window. It is about three quarters as tall
+as your screen: what does not fit scrolls (slim bar at the right, or the mouse wheel
 anywhere over the window), and the title bar and status line stay in view. Drag the small bar at the bottom edge
 to make the window taller or shorter; it remembers the height. The controls sit in fold-out sections (**[+]** opens,
 **[-]** closes; only Start here is open the first time, and the window remembers what you opened).
