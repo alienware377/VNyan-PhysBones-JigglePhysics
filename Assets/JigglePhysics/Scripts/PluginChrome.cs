@@ -2658,15 +2658,8 @@ namespace JigglePhysics
                     Rect rr = root.rect;
                     float ctlTop = rr.yMax - b.y, ctlBottom = rr.yMax - a.y, chipX = cp.x - rr.xMin;
                     if (control.GetComponent<Slider>() != null) { ctlTop -= 7f; ctlBottom += 7f; }   // the row it sits in
-                    float bx = Mathf.Clamp(chipX - bw + 20f, 4f, Mathf.Max(4f, rr.width - bw - 4f));
-                    // below the control it explains, so neither it nor the heading above is covered
-                    float by = ctlBottom + 4f;
-                    if (by + bh > rr.height - 4f)
-                    {
-                        by = ctlTop - bh - 4f;
-                        if (by < 4f) by = Mathf.Max(4f, rr.height - bh - 4f);
-                    }
-                    bubble.anchoredPosition = new Vector2(bx, -by);
+                    Vector2 spot = BubbleSpot(root, ctlTop, ctlBottom, chipX, bw, bh);
+                    bubble.anchoredPosition = spot;
                     bubble.gameObject.SetActive(true);
                     bubble.SetAsLastSibling();
                     KeepOnScreen(bubble);
@@ -2789,6 +2782,125 @@ namespace JigglePhysics
             return rt;
         }
 
+        /// <summary>
+        /// Gives a list (a ScrollRect) the same slim visible scroll bar as a capped window: a 6 unit bar at its right edge
+        /// that hides while everything fits. The viewport is not narrowed. Safe to call twice. Returns the bar.
+        /// </summary>
+        public static Scrollbar AddScrollBar(ScrollRect list)
+        {
+            try
+            {
+                if (list == null) return null;
+                RectTransform host = list.transform as RectTransform;
+                Transform have = host.Find("Cap_ScrollBar");
+                if (have != null) return have.GetComponent<Scrollbar>();
+                GameObject b = new GameObject("Cap_ScrollBar", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(Scrollbar));
+                RectTransform brt = (RectTransform)b.transform;
+                brt.SetParent(host, false);
+                brt.anchorMin = new Vector2(1f, 0f);
+                brt.anchorMax = new Vector2(1f, 1f);
+                brt.pivot = new Vector2(1f, 1f);
+                brt.offsetMin = new Vector2(-8f, 2f);
+                brt.offsetMax = new Vector2(-2f, -2f);
+                Image track = b.GetComponent<Image>();
+                track.color = new Color(1f, 1f, 1f, 0.10f);
+                GameObject h = new GameObject("Handle", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+                RectTransform hrt = (RectTransform)h.transform;
+                hrt.SetParent(brt, false);
+                hrt.anchorMin = Vector2.zero;
+                hrt.anchorMax = Vector2.one;
+                hrt.offsetMin = Vector2.zero;
+                hrt.offsetMax = Vector2.zero;
+                Image hi = h.GetComponent<Image>();
+                hi.color = new Color(0.78f, 0.82f, 0.9f, 0.55f);
+                Scrollbar sb = b.GetComponent<Scrollbar>();
+                sb.handleRect = hrt;
+                sb.targetGraphic = hi;
+                sb.transition = Selectable.Transition.None;
+                sb.direction = Scrollbar.Direction.BottomToTop;
+                list.verticalScrollbar = sb;
+                list.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHide;
+                brt.SetAsLastSibling();
+                return sb;
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[PluginChrome] scroll bar failed: " + e.Message);
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Makes a panel that lives next to a window (a popup window of its own, a child of the same canvas) follow it like a
+        /// <see cref="SidePanel"/> does: beside the window on the side with room, as tall as the window (at least minHeight),
+        /// inside the canvas. The panel can no longer be dragged by itself (turn its own drag component off) and gets no window
+        /// placer. Call it before EnsureCloseX on the panel.
+        /// </summary>
+        public static void FollowWindow(RectTransform panel, RectTransform window, float minHeight)
+        {
+            if (panel == null || window == null) return;
+            SidePanelFollower f = panel.GetComponent<SidePanelFollower>();
+            if (f == null) f = panel.gameObject.AddComponent<SidePanelFollower>();
+            f.window = window;
+            f.minHeight = minHeight;
+        }
+
+        // The spot for a "?" bubble of bw by bh, in the root's own top-left based coordinates (anchored position, y negative
+        // downwards). First choice: beside the root (right, else left) where no other plugin window or panel is and the
+        // canvas has room, level with the control. Else below the control, else above it, else wherever it fits.
+        internal static Vector2 BubbleSpot(RectTransform root, float ctlTop, float ctlBottom, float chipX, float bw, float bh)
+        {
+            Rect rr = root.rect;
+            try
+            {
+                Canvas cv = root.GetComponentInParent<Canvas>();
+                RectTransform crt = cv != null ? cv.rootCanvas.transform as RectTransform : null;
+                if (crt != null)
+                {
+                    List<Rect> others = new List<Rect>();
+                    for (int i = 0; i < crt.childCount; i++)
+                    {
+                        RectTransform c = crt.GetChild(i) as RectTransform;
+                        if (c == null || !c.gameObject.activeInHierarchy || c.Find(CloseXName) == null) continue;
+                        if (c != root) others.Add(CanvasRect(crt, c));
+                        SidePanelFollower[] kids = c.GetComponentsInChildren<SidePanelFollower>(false);
+                        for (int k = 0; k < kids.Length; k++)
+                            if ((RectTransform)kids[k].transform != root) others.Add(CanvasRect(crt, (RectTransform)kids[k].transform));
+                    }
+                    float by = Mathf.Clamp(ctlTop, 4f, Mathf.Max(4f, rr.height - bh - 4f));
+                    for (int side = 0; side < 2; side++)
+                    {
+                        float bx = side == 0 ? rr.width + 6f : -(bw + 6f);
+                        Vector3 a = crt.InverseTransformPoint(root.TransformPoint(new Vector3(rr.xMin + bx, rr.yMax - by - bh, 0f)));
+                        Vector3 z = crt.InverseTransformPoint(root.TransformPoint(new Vector3(rr.xMin + bx + bw, rr.yMax - by, 0f)));
+                        Rect cand = Rect.MinMaxRect(a.x, a.y, z.x, z.y);
+                        Rect cr = crt.rect;
+                        if (cand.xMin < cr.xMin + 2f || cand.xMax > cr.xMax - 2f || cand.yMin < cr.yMin + 2f || cand.yMax > cr.yMax - 2f) continue;
+                        bool hit = false;
+                        for (int k = 0; k < others.Count && !hit; k++) hit = cand.Overlaps(others[k]);
+                        if (!hit) return new Vector2(bx, -by);
+                    }
+                }
+            }
+            catch (Exception) { }
+            float x = Mathf.Clamp(chipX - bw + 20f, 4f, Mathf.Max(4f, rr.width - bw - 4f));
+            float y = ctlBottom + 4f;
+            if (y + bh > rr.height - 4f)
+            {
+                y = ctlTop - bh - 4f;
+                if (y < 4f) y = Mathf.Max(4f, rr.height - bh - 4f);
+            }
+            return new Vector2(x, -y);
+        }
+
+        static Rect CanvasRect(RectTransform crt, RectTransform r)
+        {
+            Vector3[] c = new Vector3[4];
+            r.GetWorldCorners(c);
+            Vector3 a = crt.InverseTransformPoint(c[0]), b = crt.InverseTransformPoint(c[2]);
+            return Rect.MinMaxRect(Mathf.Min(a.x, b.x), Mathf.Min(a.y, b.y), Mathf.Max(a.x, b.x), Mathf.Max(a.y, b.y));
+        }
+
         /// <summary>Anchors a child so it stretches with its parent: distances in pixels from each edge.</summary>
         public static void Stretch(RectTransform rt, float left, float top, float right, float bottom)
         {
@@ -2838,8 +2950,17 @@ namespace JigglePhysics
                 if (top - h < cr.yMin + Margin) top = cr.yMin + Margin + h;
                 top = Mathf.Min(top, cr.yMax - Margin);
                 if (Mathf.Abs(self.rect.height - h) > 0.01f) self.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, h);
-                // back into the window's own space (its top-left is the anchor)
-                self.anchoredPosition = new Vector2(x - wLeft, top - wTop);
+                if (self.parent == window)
+                    // back into the window's own space (its top-left is the anchor)
+                    self.anchoredPosition = new Vector2(x - wLeft, top - wTop);
+                else
+                {
+                    // a popup window of its own on the same canvas
+                    Vector3 lp = self.localPosition;
+                    lp.x = x + self.pivot.x * w;
+                    lp.y = top - (1f - self.pivot.y) * h;
+                    self.localPosition = lp;
+                }
             }
         }
 

@@ -149,14 +149,14 @@ namespace JigglePhysics
             // Group  [<] [ name ] [>] [New] [Delete]
             MakeLabel(root, "Grp_Lbl", "Group", P, y, 46f, 26f, 13, TextAnchor.MiddleLeft, FontStyle.Normal);
             float x = P + 48f;
-            MakeButton(root, "Grp_Prev", "<", x, y, 26f, 26f, OnGroupPrev);
-            x += 26f + gap;
-            float nameW = cw - 48f - 26f - 26f - 56f - 62f - 4f * gap;
+            MakeButton(root, "Grp_Prev", "<", x, y, 34f, 26f, OnGroupPrev);
+            x += 34f + gap;
+            float nameW = cw - 48f - 34f - 34f - 56f - 62f - 4f * gap;
             groupNameField = MakeInput(root, "Grp_Name", x, y, nameW, 26f, "no groups yet");
             groupNameField.onEndEdit.AddListener(OnGroupNameEdited);
             x += nameW + gap;
-            MakeButton(root, "Grp_Next", ">", x, y, 26f, 26f, OnGroupNext);
-            x += 26f + gap;
+            MakeButton(root, "Grp_Next", ">", x, y, 34f, 26f, OnGroupNext);
+            x += 34f + gap;
             MakeButton(root, "Grp_New", "New", x, y, 56f, 26f, OnGroupNew);
             x += 56f + gap;
             MakeButton(root, "Grp_Delete", "Delete", x, y, 62f, 26f, OnGroupDelete);
@@ -251,6 +251,7 @@ namespace JigglePhysics
             pickerScroll.vertical = true;
             pickerScroll.movementType = ScrollRect.MovementType.Clamped;
             pickerScroll.scrollSensitivity = 18f;
+            PluginChrome.AddScrollBar(pickerScroll);
 
             // The shared X closes the picker too ("Done" stays as the confirm).
             PluginChrome.EnsureCloseX(picker.GetComponent<RectTransform>(), ClosePicker, uiFont);

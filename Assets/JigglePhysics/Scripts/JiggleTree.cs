@@ -113,6 +113,7 @@ namespace JigglePhysics
             treeScroll.vertical = true;
             treeScroll.movementType = ScrollRect.MovementType.Clamped;
             treeScroll.scrollSensitivity = 22f;
+            PluginChrome.AddScrollBar(treeScroll);
 
             // A clear button over the dropdown: clicks open the tree, never Unity's own list.
             GameObject ov = new GameObject("Tree_Opener", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(Button));

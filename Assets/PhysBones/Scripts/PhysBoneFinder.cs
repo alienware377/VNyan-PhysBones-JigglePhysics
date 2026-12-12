@@ -95,6 +95,7 @@ namespace PhysBones
             finderScroll.vertical = true;
             finderScroll.movementType = ScrollRect.MovementType.Clamped;
             finderScroll.scrollSensitivity = 18f;
+            PluginChrome.AddScrollBar(finderScroll);
 
             PluginChrome.EnsureCloseX(finderPanel.GetComponent<RectTransform>(), CloseFinder, uiFont);
             finderPanel.SetActive(false);

@@ -913,6 +913,8 @@ namespace PhysBones
 
             RectTransform brt = boneWindow.GetComponent<RectTransform>();
             if (brt != null) brt.anchoredPosition = new Vector2(0f, 0f);
+            try { SetupBoneFollow(brt); }
+            catch (Exception e) { Debug.LogWarning("[PhysBones] bone browser placement failed: " + e); }
 
             boneStatus = FindIn<Text>(boneWindow, "Label_BoneStatus");
             boneContent = FindIn<RectTransform>(boneWindow, "BoneContent");
@@ -931,6 +933,16 @@ namespace PhysBones
 
         float boneFullHeight;
 
+        // The bone browser sits beside the main window like the other side panels (right if there is room, else left,
+        // always on the screen) and is as tall as the window. It no longer drags by itself.
+        void SetupBoneFollow(RectTransform brt)
+        {
+            if (brt == null || window == null) return;
+            WindowDrag d = boneWindow.GetComponent<WindowDrag>();
+            if (d != null) d.enabled = false;
+            PluginChrome.FollowWindow(brt, window.GetComponent<RectTransform>(), 420f);
+        }
+
         // The list follows the window's height, so the window can be made shorter than its built size.
         void FitBoneBrowserLayout(RectTransform brt)
         {
@@ -940,6 +952,8 @@ namespace PhysBones
                 float l, st, r, b;
                 BoxInPanel(brt, sv, out l, out st, out r, out b);
                 PluginChrome.Stretch(sv, l, st, brt.rect.width - r, 12f);
+                ScrollRect sr = sv.GetComponent<ScrollRect>();
+                if (sr != null) PluginChrome.AddScrollBar(sr);
             }
             boneFullHeight = brt != null ? brt.rect.height : 0f;
         }
@@ -957,7 +971,6 @@ namespace PhysBones
             if (show)
             {
                 boneWindow.transform.SetAsLastSibling();
-                if (boneFullHeight > 0f) PluginChrome.FitToCanvas(boneWindow.GetComponent<RectTransform>(), boneFullHeight, 24f);
                 EnsureAvatar();
                 RebuildBoneTree();
             }

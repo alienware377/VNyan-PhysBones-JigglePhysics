@@ -696,14 +696,8 @@ namespace JigglePhysics
                 Rect rr = root.rect;
                 float cx = p.x - rr.xMin;
                 float ctlTop = rr.yMax - cb.y, ctlBottom = rr.yMax - ca.y;
-                float bx = Mathf.Clamp(cx - bw + 20f, 4f, Mathf.Max(4f, rr.width - bw - 4f));
-                float by = ctlBottom + 4f;
-                if (by + bh > rr.height - 4f)
-                {
-                    by = ctlTop - bh - 4f;
-                    if (by < 4f) by = Mathf.Max(4f, rr.height - bh - 4f);
-                }
-                b.rt.anchoredPosition = new Vector2(bx, -by);
+                // beside the panel where there is room (nothing covered), else below or above the row
+                b.rt.anchoredPosition = PluginChrome.BubbleSpot(root, ctlTop, ctlBottom, cx, bw, bh);
                 b.go.SetActive(true);
                 b.go.transform.SetAsLastSibling();
                 b.shownAt = Time.unscaledTime;
