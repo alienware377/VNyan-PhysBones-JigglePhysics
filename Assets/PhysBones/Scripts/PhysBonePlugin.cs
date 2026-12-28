@@ -110,6 +110,7 @@ namespace PhysBones
             PluginChrome.ApplyPendingRestore("PhysBones", BackupPaths());
             ResolveConfigPath();
             LoadConfig();
+            SetupPoseFollow();
             SetupWindow();
             SetupBoneBrowser();
             FinishHelp();
@@ -150,6 +151,8 @@ namespace PhysBones
 
             float dt = Mathf.Min(Time.deltaTime, 1f / 30f); // clamp lag spikes
             if (dt <= 0f) return;
+
+            CheckEarlyPass();
 
             for (int i = 0; i < runtimeColliders.Count; i++) runtimeColliders[i].BeginFrame();
 
@@ -584,22 +587,29 @@ namespace PhysBones
         {
             if (suppressCallbacks) return;
             if (config != null && config.settings != null) config.settings.enabled = on;
-            // Turning the plugin off restores native physics; turning it on re-applies the override.
-            ApplyNativePhysicsOverride();
+            // Turning the plugin off puts the chains' bones back at rest and restores native
+            // physics; turning it on re-applies the override and binds again, so the chains start
+            // from the rest pose and not from what was left on the bones.
+            if (on) RebindAll();
+            else
+            {
+                RestoreChainBones();
+                ApplyNativePhysicsOverride();
+            }
         }
 
         void OnDisableNativeToggled(bool on)
         {
             if (suppressCallbacks) return;
             if (config != null && config.settings != null) config.settings.disableNativePhysics = on;
-            ApplyNativePhysicsOverride();
+            RebindAll();
         }
 
         void OnScopeNativeToggled(bool on)
         {
             if (suppressCallbacks) return;
             if (config != null && config.settings != null) config.settings.nativePhysicsScoped = on;
-            ApplyNativePhysicsOverride();
+            RebindAll();
         }
 
         void OnLimitToggled(bool on)
@@ -1211,8 +1221,11 @@ namespace PhysBones
 
         void RebindAll()
         {
+            RestoreChainBones();
             chains.Clear();
             chainRoots.Clear();
+            poseBook.Clear();
+            nativeRoots.Clear();
             runtimeColliders.Clear();
             colliderMap.Clear();
             bodyWarn.Clear();
@@ -1317,8 +1330,9 @@ namespace PhysBones
                 PhysBoneChain chain = new PhysBoneChain(pendCfg[i]);
                 chain.substeps = substeps;
                 chain.gravityDir = gravityDir;
+                chain.FollowPose = FollowsPose(pendRoot[i]);
 
-                if (chain.Bind(pendRoot[i], pendIgnore[i], pendCols[i]))
+                if (chain.Bind(pendRoot[i], pendIgnore[i], pendCols[i], poseBook))
                     chains.Add(chain);
                 else
                     Debug.LogWarning(string.Format(
@@ -1330,6 +1344,8 @@ namespace PhysBones
             HashSet<Transform> moved = new HashSet<Transform>();
             for (int i = 0; i < chains.Count; i++) chains[i].AddMovedBones(moved);
             PhysBoneCollider.MarkCacheable(runtimeColliders, moved);
+
+            LogPoseFollow();
 
             // Until the user picks one, the shown chain is one this model really has, not a skipped one.
             if (!userPickedChain && editGroup == null && chains.Count > 0 && !ChainIsRunning(selectedChain))
@@ -1354,6 +1370,7 @@ namespace PhysBones
             disabledNative.Clear();
             nativeDisabled = false;
 
+            nativeRoots.Clear();
             if (boundAvatar == null) return;
 
             bool want = config != null && config.settings != null
@@ -1365,6 +1382,7 @@ namespace PhysBones
             Behaviour[] comps = boundAvatar.GetComponentsInChildren<Behaviour>(true);
             int found = 0, off = 0, skippedScope = 0, overlap = 0;
             Dictionary<string, int> kinds = new Dictionary<string, int>();
+            List<Transform> driven = new List<Transform>();
             for (int i = 0; i < comps.Length; i++)
             {
                 Behaviour c = comps[i];
@@ -1376,19 +1394,33 @@ namespace PhysBones
                 kinds.TryGetValue(c.GetType().Name, out kn);
                 kinds[c.GetType().Name] = kn + 1;
 
+                // The chains whose bones this component moves.
+                driven.Clear();
+                bool known = chainRoots.Count == 0 || ChainRootsDrivenBy(c, driven);
+
                 // Left running next to our chains: do they move the same bones?
-                if (!want && c.enabled && chainRoots.Count > 0 && config != null && config.settings != null
-                    && config.settings.enabled && ComponentDrivesOurChains(c, true)) overlap++;
+                if (!want && c.enabled && driven.Count > 0 && config != null && config.settings != null
+                    && config.settings.enabled) overlap++;
 
-                if (!want || !c.enabled) continue;
-
-                if (scoped && !ComponentDrivesOurChains(c))
+                if (!want || !c.enabled)
                 {
+                    if (c.enabled) for (int k = 0; k < driven.Count; k++) nativeRoots.Add(driven[k]);
+                    continue;
+                }
+
+                if (scoped && driven.Count == 0)
+                {
+                    // Bones we could not find out are left to the component, with a note in the log
+                    // (collider holders move no bones, so there is nothing to say about them).
+                    if (!known && c.GetType().Name.ToLowerInvariant().IndexOf("collider") < 0)
+                        Debug.LogWarning("[PhysBones] scoped: could not determine bones for "
+                            + c.GetType().FullName + " on '" + c.gameObject.name + "', leaving it running");
                     skippedScope++;
                     continue;
                 }
 
                 c.enabled = false;
+                RestoreNativeRest(c);
                 disabledNative.Add(c);
                 off++;
                 Debug.Log("[PhysBones] disabled native physics: "
@@ -1413,41 +1445,64 @@ namespace PhysBones
                 Debug.Log(string.Format(
                     "[PhysBones] native physics override OFF: {0} native physics component(s) left running", found));
 
+            RefreshPoseFollow();
             RefreshTopWarn();
         }
 
-        // Scoped mode: does this native physics component drive any bone under one of our chains?
-        // We reflect over the component's referenced Transforms and test them against the chain
-        // root subtrees. If none can be found, we leave the component running (and warn), so we
-        // never kill physics we couldn't positively attribute.
-        bool ComponentDrivesOurChains(Behaviour c) { return ComponentDrivesOurChains(c, false); }
+        // A physics component that is switched off leaves its bones as they were, bent or mid
+        // swing, and a chain bound right after would take that for its rest pose. VRM spring bones
+        // keep the turn every bone started with, so that is put back first.
+        static void RestoreNativeRest(Behaviour c)
+        {
+            try
+            {
+                for (Type ty = c.GetType(); ty != null; ty = ty.BaseType)
+                {
+                    string ns = ty.Namespace ?? "";
+                    if (ns.StartsWith("System") || ns.StartsWith("UnityEngine")) break;
+                    FieldInfo[] fields = ty.GetFields(
+                        BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly);
+                    for (int i = 0; i < fields.Length; i++)
+                    {
+                        Dictionary<Transform, Quaternion> start = fields[i].GetValue(c) as Dictionary<Transform, Quaternion>;
+                        if (start == null) continue;
+                        foreach (KeyValuePair<Transform, Quaternion> kv in start)
+                            if (kv.Key != null && BoneUtil.IsFinite(kv.Value)) kv.Key.localRotation = kv.Value;
+                    }
+                }
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[PhysBones] could not put back the rest pose of " + c.GetType().Name + ": " + e.Message);
+            }
+        }
 
-        bool ComponentDrivesOurChains(Behaviour c, bool quiet)
+        // Which of our chains does this native physics component move bones of? The Transforms
+        // the component refers to are tested against the chain root subtrees. False when none
+        // could be read from it: then nothing is known, and the component is left alone.
+        bool ChainRootsDrivenBy(Behaviour c, List<Transform> into)
         {
             List<Transform> refs = new List<Transform>();
             try { CollectReferencedTransforms(c, refs); }
             catch (Exception e) { Debug.LogWarning("[PhysBones] reflect failed on " + c.GetType().Name + ": " + e.Message); }
+            if (refs.Count == 0) return false;
 
-            if (refs.Count == 0)
+            for (int k = 0; k < chainRoots.Count; k++)
             {
-                if (quiet) return false;
-                Debug.LogWarning("[PhysBones] scoped: could not determine bones for "
-                    + c.GetType().FullName + " on '" + c.gameObject.name + "', leaving it running");
-                return false;
-            }
-
-            for (int i = 0; i < refs.Count; i++)
-            {
-                Transform r = refs[i];
-                if (r == null) continue;
-                for (int k = 0; k < chainRoots.Count; k++)
+                Transform cr = chainRoots[k];
+                if (cr == null) continue;
+                for (int i = 0; i < refs.Count; i++)
                 {
-                    Transform cr = chainRoots[k];
-                    if (cr == null) continue;
-                    if (IsDescendantOrSelf(r, cr) || IsDescendantOrSelf(cr, r)) return true;
+                    Transform r = refs[i];
+                    if (r == null) continue;
+                    if (IsDescendantOrSelf(r, cr) || IsDescendantOrSelf(cr, r))
+                    {
+                        into.Add(cr);
+                        break;
+                    }
                 }
             }
-            return false;
+            return true;
         }
 
         static bool IsDescendantOrSelf(Transform t, Transform ancestor)
@@ -1466,8 +1521,26 @@ namespace PhysBones
         // data objects (e.g. MagicaCloth's SerializeData.rootBones). Bounded by depth/visited set.
         static void CollectReferencedTransforms(object root, List<Transform> outList)
         {
+            if (root == null) return;
             HashSet<object> visited = new HashSet<object>(ReferenceComparer.Instance);
-            VisitForTransforms(root, outList, visited, 0);
+            visited.Add(root);
+
+            // The component is a scene object itself, and the walk below does not go into those,
+            // so its own fields are read here (private ones of its base classes too).
+            for (Type ty = root.GetType(); ty != null; ty = ty.BaseType)
+            {
+                string ns = ty.Namespace ?? "";
+                if (ns.StartsWith("System") || ns.StartsWith("UnityEngine")) break;
+                FieldInfo[] fields = ty.GetFields(
+                    BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly);
+                for (int i = 0; i < fields.Length; i++)
+                {
+                    object v;
+                    try { v = fields[i].GetValue(root); }
+                    catch { continue; }
+                    VisitForTransforms(v, outList, visited, 1);
+                }
+            }
         }
 
         static void VisitForTransforms(object obj, List<Transform> outList, HashSet<object> visited, int depth)

@@ -28,6 +28,11 @@ namespace PhysBones
         // null/empty = use the built-in defaults (springbone, dynamicbone, magicacloth, spcrjointdynamics).
         public List<string> nativePhysicsTypes = null;
 
+        // true = chains always go back to their bind pose and ignore what an animation or a pose
+        // plugin writes to their bones (how it was before v2.9.0). Left out of the file when false.
+        [Newtonsoft.Json.JsonProperty(DefaultValueHandling = Newtonsoft.Json.DefaultValueHandling.Ignore)]
+        public bool ignorePoses = false;
+
         // Gentle wind for every chain (off unless switched on). Missing in older files = no wind.
         [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
         public WindSettings wind = null;

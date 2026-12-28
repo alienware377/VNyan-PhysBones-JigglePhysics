@@ -279,10 +279,19 @@ namespace PhysBones
         void TurnOffNativePhysics()
         {
             if (config == null || config.settings == null) return;
-            if (disableNativeToggle != null) disableNativeToggle.isOn = true;   // runs OnDisableNativeToggled
-            else { config.settings.disableNativePhysics = true; ApplyNativePhysicsOverride(); }
-            Debug.Log("[PhysBones] model's own physics turned off from the warning button");
-            SetStatus("model's own physics turned off. Save to keep this change");
+            // Only where the chains are: the model's physics on every other bone keeps running.
+            config.settings.nativePhysicsScoped = true;
+            if (scopeNativeToggle != null)
+            {
+                bool was = suppressCallbacks;
+                suppressCallbacks = true;
+                scopeNativeToggle.isOn = true;
+                suppressCallbacks = was;
+            }
+            if (disableNativeToggle != null && !disableNativeToggle.isOn) disableNativeToggle.isOn = true;   // runs OnDisableNativeToggled
+            else { config.settings.disableNativePhysics = true; RebindAll(); }
+            Debug.Log("[PhysBones] model's own physics turned off on the chains' bones from the warning button");
+            SetStatus("model's own physics turned off on the bones your chains use. Save to keep this change");
         }
 
         static string NameList(List<string> names)

@@ -3,6 +3,16 @@ using UnityEngine;
 
 namespace PhysBones
 {
+    // What a chain needs to know about a bone to follow a pose given to it from outside.
+    public class PoseSlot
+    {
+        // The pose the bone had before the solver bent it: its bind pose, or what an animation
+        // or another plugin has posed onto it since. Chains are pulled back to this.
+        public Quaternion rest;
+        // What the solver left on the bone, to tell next frame whether anyone else posed it.
+        public Quaternion lastOut;
+    }
+
     // A simulated bone chain. Implements a PhysBone-style solver:
     // each bone with exactly one included child becomes a "joint" that aims at the
     // simulated position of that child (VRChat multiChildType = Ignore behaviour, so
@@ -35,6 +45,13 @@ namespace PhysBones
         readonly List<Transform> allBones = new List<Transform>();      // every included bone, for per-frame rest reset
         readonly List<Quaternion> bindLocalRot = new List<Quaternion>();
 
+        // One per bone, shared by every chain that moves that bone (see PoseSlot).
+        readonly List<PoseSlot> slots = new List<PoseSlot>();
+
+        // False keeps the bind pose as the rest pose whatever is written to the bones. Set while
+        // the model's own physics moves the same bones: its output is not a pose to follow.
+        public bool FollowPose = true;
+
         Vector3 prevRootPos;
         bool bound;
 
@@ -61,6 +78,12 @@ namespace PhysBones
         public bool IsBound { get { return bound; } }
         public bool IgnoresWind { get { return cfg.ignoreWind; } }
         public int JointCount { get { return joints.Count; } }
+        public Transform Root { get { return root; } }
+
+        static bool Same(Quaternion a, Quaternion b)
+        {
+            return a.x == b.x && a.y == b.y && a.z == b.z && a.w == b.w;
+        }
 
         // Every bone this chain rotates (for telling which colliders can be measured once per frame).
         public void AddMovedBones(HashSet<Transform> into)
@@ -76,15 +99,24 @@ namespace PhysBones
 
         public bool Bind(Transform rootBone, HashSet<string> ignoreLower, List<PhysBoneCollider> cols)
         {
+            return Bind(rootBone, ignoreLower, cols, null);
+        }
+
+        // book: the slots of bones other chains already took, so chains that share a bone agree
+        // on what was posed onto it. Null gives this chain slots of its own.
+        public bool Bind(Transform rootBone, HashSet<string> ignoreLower, List<PhysBoneCollider> cols,
+            Dictionary<Transform, PoseSlot> book)
+        {
             joints.Clear();
             allBones.Clear();
             bindLocalRot.Clear();
+            slots.Clear();
 
             root = rootBone;
             colliders = cols;
             if (root == null) return false;
 
-            BuildJoints(root, ignoreLower);
+            BuildJoints(root, ignoreLower, book);
 
             prevRootPos = root.position;
             bindTime = Time.unscaledTime;
@@ -92,7 +124,7 @@ namespace PhysBones
             return bound;
         }
 
-        void BuildJoints(Transform t, HashSet<string> ignoreLower)
+        void BuildJoints(Transform t, HashSet<string> ignoreLower, Dictionary<Transform, PoseSlot> book)
         {
             List<Transform> kids = new List<Transform>();
             for (int i = 0; i < t.childCount; i++)
@@ -102,8 +134,18 @@ namespace PhysBones
                 kids.Add(c);
             }
 
+            Quaternion bindRot = t.localRotation;
             allBones.Add(t);
-            bindLocalRot.Add(t.localRotation);
+            bindLocalRot.Add(bindRot);
+            PoseSlot slot = null;
+            if (book == null || !book.TryGetValue(t, out slot))
+            {
+                slot = new PoseSlot();
+                slot.rest = bindRot;
+                slot.lastOut = bindRot;
+                if (book != null) book[t] = slot;
+            }
+            slots.Add(slot);
 
             if (kids.Count == 1)
             {
@@ -117,14 +159,19 @@ namespace PhysBones
             // kids.Count == 0 (leaf) or > 1 (split point): t is a fixed anchor, not aimed.
 
             for (int i = 0; i < kids.Count; i++)
-                BuildJoints(kids[i], ignoreLower);
+                BuildJoints(kids[i], ignoreLower, book);
         }
 
         // Every bone back to its rest pose and every tip at rest, with no speed left.
         public void Calm()
         {
             if (!bound) return;
-            for (int i = 0; i < allBones.Count; i++) allBones[i].localRotation = bindLocalRot[i];
+            for (int i = 0; i < allBones.Count; i++)
+            {
+                allBones[i].localRotation = bindLocalRot[i];
+                slots[i].rest = bindLocalRot[i];
+                slots[i].lastOut = allBones[i].localRotation;
+            }
             for (int i = 0; i < joints.Count; i++)
             {
                 Joint j = joints[i];
@@ -137,6 +184,30 @@ namespace PhysBones
             RunawayReported = false;
             winCount = 0;
             bindTime = Time.unscaledTime;
+        }
+
+        // Before the chain is thrown away and bound again: the bones go back to their bind pose,
+        // so the new chain does not take a bent or posed bone for its rest.
+        public void RestoreBind()
+        {
+            if (!bound) return;
+            for (int i = 0; i < allBones.Count; i++)
+                if (allBones[i] != null) allBones[i].localRotation = bindLocalRot[i];
+        }
+
+        // Early in the frame, before anything poses the model. A bone that still holds what the
+        // solver left on it goes back to the pose it had before, so whatever poses it next sees
+        // the model as if this plugin was not there. A bone somebody already posed is left alone.
+        public void PutBackRest()
+        {
+            if (!bound || !FollowPose) return;
+            for (int i = 0; i < allBones.Count; i++)
+            {
+                PoseSlot slot = slots[i];
+                if (Same(slot.lastOut, slot.rest)) continue;    // not bent: nothing to put back
+                Quaternion have = allBones[i].localRotation;
+                if (Same(have, slot.lastOut)) allBones[i].localRotation = slot.rest;
+            }
         }
 
         public void Solve(float dt)
@@ -171,10 +242,13 @@ namespace PhysBones
             int sub = Mathf.Clamp(substeps, 1, 8);
             float sdt = dt / sub;
             for (int s = 0; s < sub; s++)
-                Substep(sdt);
+                Substep(sdt, s == 0);
+
+            if (FollowPose)
+                for (int i = 0; i < allBones.Count; i++) slots[i].lastOut = allBones[i].localRotation;
         }
 
-        void Substep(float dt)
+        void Substep(float dt, bool first)
         {
             float damping = Mathf.Lerp(0.20f, 0.02f, Mathf.Clamp01(cfg.spring));
             float pullStrength = Mathf.Clamp01(cfg.pull) * 0.4f;
@@ -199,12 +273,29 @@ namespace PhysBones
 
             // Reset every included bone to its rest pose so each joint's rest direction
             // is measured from its (already-aimed) parent this substep.
-            for (int i = 0; i < allBones.Count; i++)
+            if (FollowPose)
             {
-                Quaternion want = bindLocalRot[i];
-                Quaternion have = allBones[i].localRotation;
-                if (have.x != want.x || have.y != want.y || have.z != want.z || have.w != want.w)
-                    allBones[i].localRotation = want;
+                for (int i = 0; i < allBones.Count; i++)
+                {
+                    PoseSlot slot = slots[i];
+                    Quaternion have = allBones[i].localRotation;
+                    // On the frame's first substep, a bone that no longer holds what the solver
+                    // left on it was posed from outside: that is its rest pose from now on.
+                    if (first && !Same(have, slot.lastOut) && BoneUtil.IsFinite(have)) slot.rest = have;
+                    Quaternion want = slot.rest;
+                    if (have.x != want.x || have.y != want.y || have.z != want.z || have.w != want.w)
+                        allBones[i].localRotation = want;
+                }
+            }
+            else
+            {
+                for (int i = 0; i < allBones.Count; i++)
+                {
+                    Quaternion want = bindLocalRot[i];
+                    Quaternion have = allBones[i].localRotation;
+                    if (have.x != want.x || have.y != want.y || have.z != want.z || have.w != want.w)
+                        allBones[i].localRotation = want;
+                }
             }
 
             for (int i = 0; i < joints.Count; i++)
