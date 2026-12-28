@@ -18,7 +18,16 @@ Both have live tuning windows, and both save to your AppData folder, so you neve
 > Pose Studio stays there; PhysBones and Jiggle Physics now live here. Their earlier history and
 > releases (v1.0.0 to v2.4.0) are in that repo.
 
-> **New in v2.8.0:**
+> **New in v2.9.0:**
+> - **PhysBones:** chains now **follow poses and animations**. A pose another plugin gives a chain's
+>   bones (a tail wag made in Pose Studio, for example) becomes the shape the chain swings around,
+>   instead of being undone on the next frame. See [Posed and animated bones](#posed-and-animated-bones).
+> - **PhysBones:** **only where I made chains** now really turns the model's own physics off on the
+>   bones your chains use (it found no bones before, so nothing was switched off), and the warning
+>   about two kinds of physics on the same bones shows up when it should.
+> - **Jiggle Physics:** no changes, it only shares the version number.
+>
+> **v2.8.0:**
 > - **PhysBones:** **Gentle wind** (one soft breeze for every chain, with strength, direction and
 >   gusts, and an **Ignore wind** tick per chain), and **Find chains for me** (finds hair, tails,
 >   skirts, ears and cloth on your model and adds the ones you tick).
@@ -177,10 +186,11 @@ group picker and bone browser panels open beside the window on whichever side ha
   group to edit all its chains at once).
 - **Physics enabled:** global on/off.
 - **Angle limit:** switches the selected chain between the `angle` and `none` limit types.
-- **Override native physics:** turns off the model's own SpringBone, DynamicBone and MagicaCloth
+- **Turn off my model's own physics:** turns off the model's own SpringBone, DynamicBone and MagicaCloth
   solvers so only PhysBones drives the bones. Useful when two solvers fight over a bone and jitter.
-  - **only my configured chains:** the narrower version; only solvers whose bones overlap your
-    chains are turned off, everything else keeps running.
+  - **only where I made chains:** the narrower version; only solvers whose bones overlap your
+    chains are turned off, everything else keeps running. The **Turn it off** button on the
+    warning line uses this one.
 - **Sliders:** `Pull`, `Spring`, `Stiffness`, `Gravity` (-1 to 1), `Grav Falloff`, `Immobile`,
   `Max Angle`, `Radius`, `Max Stretch`. They apply **instantly**, no reload needed.
 - **Bones** opens the bone browser (below). **Remove** deletes the selected chain.
@@ -191,6 +201,23 @@ group picker and bone browser panels open beside the window on whichever side ha
 - **Gentle wind:** a fold-out section with one soft breeze for every chain. See [below](#gentle-wind).
 - **Back up / Restore** (bottom right): copies your `physbones.json` into a dated folder and puts an older copy back at the next start.
 - **Copy / paste & groups:** see [above](#copy-paste-and-groups).
+
+### Posed and animated bones
+
+A chain takes whatever pose its bones are given from outside as its resting shape. A pose or an
+animation from another plugin (a tail wag made in Pose Studio, an ear twitch) or from the model's own
+animator moves the chain, and the physics swings around that pose. The chain keeps it as its
+resting shape until the bones are posed again or put back (Pose Studio puts them back when a pose
+fades out). Before v2.9.0 a chain went back to the shape the model loaded with on every frame, so
+such poses never showed.
+
+- The model's own physics must be off for those bones (**Turn off my model's own physics**, with
+  **only where I made chains** if the rest of the model should keep its own). While it still moves
+  the same bones, what it writes is not a pose to follow, so that chain behaves as it did before.
+  The warning line at the top tells you when this is the case.
+- A bone that something else also swings on every frame (Jiggle Physics, a VNyan pendulum) is
+  shaped by both. Keep such a bone in one of them.
+- To have chains ignore poses again, add `"ignorePoses": true` to `"settings"` in `physbones.json`.
 
 ### Find chains for me
 
